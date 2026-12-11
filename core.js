@@ -2,7 +2,7 @@
    Каждый раздел (today.js, movies.js) регистрирует себя в IDEAL.mods и хранит свои данные отдельно. */
 var IDEAL=(function(){
 'use strict';
-var APP_VERSION='2'; /* = version в version.json и CACHE в sw.js */
+var APP_VERSION='3'; /* = version в version.json и CACHE в sw.js */
 var I={v:APP_VERSION,mods:{},A:{},UI:{tab:'',sv:null,ov:null,d:{}},data:{},mut:0};
 var UI=I.UI,A=I.A;
 var app,ov,tipEl,toastEl;
