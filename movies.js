@@ -7,16 +7,32 @@ var IMG='https://image.tmdb.org/t/p/';
 UI.mv='seen';UI.ms='my';UI.mf={};UI.mq='';UI.my='all';
 
 function D(){return I.data.movies}
-function fix(d){d=d||{};d.items=d.items||[];d.keys=d.keys||{};d.with=d.with||[];d.where=d.where||['Дома','Кинотеатр'];d.colls=d.colls||{};d.recs=d.recs||null;d.news=d.news||null;d.chk=d.chk||{};
-  d.items.forEach(function(x){x.views=x.views||[];x.sr=x.sr||{};x.r=x.r||{};x.genres=x.genres||[];x.cast=x.cast||[];x.dir=x.dir||[];x.countries=x.countries||[];x.lock=x.lock||{}});return d}
-function save(){I.save('movies')}
+function fix(d){d=d||{};d.items=d.items||[];d.keys=d.keys||{};d.with=d.with||[];d.where=d.where||['Дома','Кинотеатр'];d.colls=d.colls||{};d.recs=d.recs||null;d.news=d.news||null;d.chk=d.chk||{};d.del=d.del||{};d.kt=d.kt||0;d.use=d.use||{};
+  d.items.forEach(function(x){if(!x.u)x.u=x.added||1;x.views=x.views||[];x.sr=x.sr||{};x.r=x.r||{};x.genres=x.genres||[];x.cast=x.cast||[];x.dir=x.dir||[];x.countries=x.countries||[];x.lock=x.lock||{}});return d}
+function save(){stamp();I.save('movies')}
+/* время изменения u — для синхронизации: ставится при каждом сохранении, если запись поменялась */
+var HS={};
+function hsh(x){return JSON.stringify(x,function(k,v){return k==='u'||k==='err'?undefined:v})}
+function hsBuild(){HS={};D().items.forEach(function(x){HS[x.id]=hsh(x)})}
+function stamp(){var t=Date.now();D().items.forEach(function(x){var h=hsh(x);if(HS[x.id]!==h){if(HS[x.id]!==undefined||!x.u)x.u=t;HS[x.id]=h}})}
 function byId(id){return D().items.filter(function(x){return x.id===id})[0]}
 function byTmdb(kind,t){return D().items.filter(function(x){return x.tmdb===t&&x.kind===kind})[0]}
 function hasKey(){return !!D().keys.tmdb}
 function img(p,w){return p?IMG+(w||'w185')+p:''}
 function posterH(x,cls){var u=img(x.poster,cls==='lg'?'w342':'w185');return u?'<img class="poster'+(cls?' '+cls:'')+'" src="'+u+'" loading="lazy" alt="">':'<span class="poster'+(cls?' '+cls:'')+'">'+ic(x.kind==='tv'?'tv':'film')+'</span>'}
 function phH(p,cls){return p?'<img class="'+(cls||'ph')+'" src="'+IMG+'w185'+p+'" loading="lazy" alt="">':'<span class="'+(cls||'ph')+'">'+ic('user')+'</span>'}
-function rc(r){return r==null?'none':r>=8?'r-hi':r>=6?'r-mid':'r-lo'}
+function rc(r){return r==null?'none':'s'+r}
+/* значки рейтингов */
+var RT_F='<svg viewBox="0 0 16 16"><circle cx="8" cy="9.2" r="5.8" fill="#FA320A"/><path d="M4.6 3.6c1.3.1 2.3.7 3.4 1.8 1.1-1.1 2.1-1.7 3.4-1.8-.6 1.4-1.8 2.2-3.4 2.4-1.6-.2-2.8-1-3.4-2.4z" fill="#00912D"/></svg>';
+var RT_R='<svg viewBox="0 0 16 16"><path d="M8 1.2l1.5 3 3.3-.9-.9 3.3 3 1.5-3 1.5.9 3.3-3.3-.9L8 15l-1.5-3-3.3.9.9-3.3-3-1.5 3-1.5-.9-3.3 3.3.9z" fill="#0AC855"/></svg>';
+function mcC(v){return v>=61?'mc-g':v>=40?'mc-y':'mc-r'}
+function badges(r,more){var b=[];r=r||{};
+  if(r.imdb)b.push('<span class="rb imdb" data-tip="Рейтинг IMDb"><span class="lg">IMDb</span>'+n1(r.imdb)+'</span>');
+  if(r.rt!=null)b.push('<span class="rb rt" data-tip="Rotten Tomatoes: '+(r.rt>=60?'«свежий» — понравился критикам':'«гнилой» — критикам не понравился')+'">'+(r.rt>=60?RT_F:RT_R)+r.rt+'%</span>');
+  if(more&&r.meta!=null)b.push('<span class="rb mc" data-tip="Metacritic"><span class="lg '+mcC(r.meta)+'">MC</span>'+r.meta+'</span>');
+  if(r.kp)b.push('<span class="rb kp" data-tip="Кинопоиск"><span class="lg">КП</span>'+n1(r.kp)+'</span>');
+  if(!b.length&&r.tmdb)b.push('<span class="rb tmdb" data-tip="Оценка зрителей TMDB"><span class="lg">TMDB</span>'+n1(r.tmdb)+'</span>');
+  return b}
 function n1(x){return x==null?'—':String(x).replace('.',',')}
 function lastView(x){var v=x.views.map(function(y){return y.date}).sort();return v.length?v[v.length-1]:''}
 function yearOf(x){return x.year||(x.date?+x.date.slice(0,4):null)}
@@ -24,16 +40,41 @@ function dur(m){return m<60?m+' мин':Math.floor(m/60)+' ч'+(m%60?' '+m%60+' 
 function kindName(x){return x.kind==='tv'?'сериал':'фильм'}
 
 /* ---------- сеть: TMDB, OMDb, Кинопоиск ---------- */
+/* счётчики запросов (сумма по всем устройствам — через синхронизацию) и состояние сервисов */
+var LIM={omdb:1000,kp:200};
+function dayFor(s){var t=Date.now();if(s==='omdb')return new Date(t).toISOString().slice(0,10);if(s==='kp')return new Date(t+3*3600e3).toISOString().slice(0,10);return I.today()}
+function useOf(s){var u=D().use||{},n=0,d=dayFor(s);Object.keys(u).forEach(function(dev){var e=u[dev]&&u[dev][s];if(e&&e.d===d)n+=e.n||0});return n}
+function bump(s,full){var d=D(),me=d.use[I.dev]=d.use[I.dev]||{},day=dayFor(s),e=me[s];if(!e||e.d!==day)e=me[s]={d:day,n:0};
+  if(full)e.n+=Math.max(0,LIM[s]-useOf(s));else e.n++;clearTimeout(bump.t);bump.t=setTimeout(save,1500)}
+var SV=(function(){try{return JSON.parse(localStorage.getItem('ideal-svc'))||{}}catch(e){return{}}})();
+function svSet(s,ok,msg){var was=SV[s]&&SV[s].ok;SV[s]={ok:ok,t:Date.now(),msg:msg||''};try{localStorage.setItem('ideal-svc',JSON.stringify(SV))}catch(e){}if(was!==ok&&UI.tab==='set'&&!UI.sv)I.render()}
+function netErr(e,name){return e&&/^(TMDB|OMDb|Кинопоиск)/.test(e.message)?e:new Error(name+': нет связи')}
 function tmdb(path,params){
-  var k=D().keys.tmdb;if(!k)return Promise.reject(new Error('Нет ключа TMDB'));
+  var k=D().keys.tmdb;if(!k)return Promise.reject(new Error('Нет ключа TMDB'));bump('tmdb');
   var q=Object.assign({language:'ru-RU'},params||{}),v4=k.length>40,url='https://api.themoviedb.org/3'+path+'?'+Object.keys(q).map(function(n){return n+'='+encodeURIComponent(q[n])}).join('&')+(v4?'':'&api_key='+encodeURIComponent(k));
   return fetch(url,{headers:v4?{Authorization:'Bearer '+k,accept:'application/json'}:{accept:'application/json'}}).then(function(r){
-    if(r.status===401)throw new Error('TMDB: неверный ключ');if(!r.ok)throw new Error('TMDB: ошибка '+r.status);return r.json()});
+    if(r.status===401)throw new Error('TMDB: неверный ключ');if(r.status===404)return r.json().catch(function(){return{}});if(!r.ok)throw new Error('TMDB: ошибка '+r.status);return r.json()})
+    .then(function(j){svSet('tmdb',true);return j},function(e){e=netErr(e,'TMDB');svSet('tmdb',false,e.message);throw e});
 }
 function omdb(imdb){var k=D().keys.omdb;if(!k||!imdb)return Promise.resolve(null);
-  return fetch('https://www.omdbapi.com/?i='+imdb+'&apikey='+encodeURIComponent(k)).then(function(r){return r.json()}).then(function(j){if(j.Response==='False')throw new Error('OMDb: '+(j.Error||'ошибка'));return j})}
+  if(useOf('omdb')>=LIM.omdb)return Promise.resolve(null);bump('omdb');
+  return fetch('https://www.omdbapi.com/?i='+imdb+'&apikey='+encodeURIComponent(k)).then(function(r){return r.json()}).then(function(j){
+    if(j.Response==='False'){var m=j.Error||'ошибка';
+      if(/limit/i.test(m)){bump('omdb',true);svSet('omdb',false,'Лимит на сегодня исчерпан');return null}
+      if(/key/i.test(m)){svSet('omdb',false,'Неверный ключ');throw new Error('OMDb: неверный ключ')}
+      svSet('omdb',true);return null}
+    svSet('omdb',true);return j},function(e){e=netErr(e,'OMDb');svSet('omdb',false,e.message);throw e})}
 function kp(path){var k=D().keys.kp;if(!k)return Promise.resolve(null);
-  return fetch('https://api.kinopoisk.dev'+path,{headers:{'X-API-KEY':k,accept:'application/json'}}).then(function(r){if(!r.ok)throw new Error('Кинопоиск: ошибка '+r.status);return r.json()})}
+  if(useOf('kp')>=LIM.kp)return Promise.resolve(null);bump('kp');
+  return fetch('https://api.kinopoisk.dev'+path,{headers:{'X-API-KEY':k,accept:'application/json'}}).then(function(r){
+    if(r.status===401){throw new Error('Кинопоиск: неверный ключ')}
+    if(r.status===403){bump('kp',true);throw new Error('Кинопоиск: лимит на сегодня исчерпан')}
+    if(!r.ok)throw new Error('Кинопоиск: ошибка '+r.status);return r.json()})
+    .then(function(j){svSet('kp',true);return j},function(e){e=netErr(e,'Кинопоиск');svSet('kp',false,e.message);throw e})}
+function svc(){var k=D().keys,st=function(s){return !k[s]?'off':SV[s]?(SV[s].ok?'ok':'err'):'wait'},note=function(s){return k[s]&&SV[s]&&!SV[s].ok?SV[s].msg:''};
+  return [{name:'TMDB — фильмы, постеры, актёры',st:st('tmdb'),note:note('tmdb')||(k.tmdb?'':'Нужен ключ: Настройки → Фильмы'),used:k.tmdb?useOf('tmdb'):null},
+    {name:'OMDb — IMDb, Rotten Tomatoes',st:st('omdb'),note:note('omdb')||(k.omdb?'':'Нужен ключ: Настройки → Фильмы'),used:k.omdb?useOf('omdb'):null,lim:k.omdb?LIM.omdb:0,reset:'обновится в 05:00'},
+    {name:'Кинопоиск',st:st('kp'),note:note('kp')||(k.kp?'':'По желанию: рейтинг Кинопоиска — ключ в Настройки → Фильмы'),used:k.kp?useOf('kp'):null,lim:k.kp?LIM.kp:0,reset:'обновится в 02:00'}]}
 
 /* результат поиска TMDB → черновик карточки */
 function fromSearch(r){var kind=r.media_type==='tv'||r.first_air_date!=null&&r.title==null?'tv':'movie',date=kind==='tv'?r.first_air_date:r.release_date;
@@ -130,8 +171,7 @@ function banners(){var d=D(),td=I.today(),h='';
   });return h}
 function rowH(x,opt){
   var r=x.r||{},meta=[yearOf(x)].concat(x.kind==='tv'?['сериал']:[]).concat(x.genres.slice(0,2).map(function(g){return g.toLowerCase()})).filter(Boolean).join(' · ');
-  var rates=[];if(r.imdb)rates.push('IMDb <em>'+n1(r.imdb)+'</em>');if(r.rt!=null)rates.push('RT <em>'+r.rt+'%</em>');if(r.kp)rates.push('КП <em>'+n1(r.kp)+'</em>');
-  if(opt&&opt.sub)rates.push(opt.sub);rates=rates.map(function(t){return '<span>'+t+'</span>'});
+  var rates=badges(r);if(opt&&opt.sub)rates.push('<span>'+opt.sub+'</span>');
   var right=opt&&opt.right!=null?opt.right:x.st==='want'?'':'<span class="myr '+rc(x.my)+'">'+(x.my||'—')+'</span>';
   return '<button class="mrow" data-act="mvOpen" data-a="'+x.id+'">'+posterH(x)+'<span class="mt0"><b>'+(x.fav?'<span class="fav">♥</span> ':'')+esc(x.title)+'</b><span>'+esc(meta)+'</span>'+(rates.length?'<span class="rates">'+rates.join('')+'</span>':'')+'</span>'+right+'</button>';
 }
@@ -200,7 +240,7 @@ function recsCard(){var d=D();if(!hasKey())return '';
   return '<div class="card"><div class="between"><h3>Вам может понравиться</h3><button class="icon" data-act="recsReload">'+ic('refresh-cw')+'</button></div><p class="small">По фильмам, которым вы поставили 8 и выше.</p>'+
     (L.length?L.map(function(r,i){return sugRow(r,'rec')}).join(''):'<p class="small">Подбираю…</p>')+'</div>';
 }
-function sugRow(r,src){return '<div class="mrow">'+posterH(r)+'<span class="mt0"><b>'+esc(r.title)+'</b><span>'+[r.year,r.kind==='tv'?'сериал':'',r.why].filter(Boolean).map(esc).join(' · ')+'</span>'+(r.vote?'<span class="rates"><span>TMDB <em>'+n1(Math.round(r.vote*10)/10)+'</em></span></span>':'')+'</span>'+
+function sugRow(r,src){return '<div class="mrow">'+posterH(r)+'<span class="mt0"><b>'+esc(r.title)+'</b><span>'+[r.year,r.kind==='tv'?'сериал':'',r.why].filter(Boolean).map(esc).join(' · ')+'</span>'+(r.vote?'<span class="rates">'+badges({tmdb:Math.round(r.vote*10)/10}).join('')+'</span>':'')+'</span>'+
   '<button class="btn sm ghost" data-act="sugWant" data-a="'+src+':'+r.kind+':'+r.tmdb+'" style="flex:none">'+ic('plus')+'Хочу</button></div>'}
 var recBusy=false,newsBusy=false;
 function loadRecs(){if(recBusy)return;recBusy=true;var d=D();
@@ -361,7 +401,7 @@ function viewForm(o,isNew,noRate){
   var d=D(),h='';
   if(isNew)h+='<div class="field"><div class="seg"><button class="'+(o.st==='seen'?'on':'')+'" data-act="addSt" data-a="seen">Смотрел</button><button class="'+(o.st==='want'?'on':'')+'" data-act="addSt" data-a="want">Хочу</button>'+(o.pick.kind==='tv'?'<button class="'+(o.st==='watching'?'on':'')+'" data-act="addSt" data-a="watching">Смотрю</button>':'')+'</div></div>';
   if(o.st==='want')return h;
-  if(!noRate)h+='<div class="field"><span class="label">Моя оценка</span><div class="ratepick">'+[1,2,3,4,5,6,7,8,9,10].map(function(n){return '<button class="'+(o.my===n?'on':'')+'" data-act="addMy" data-a="'+n+'">'+n+'</button>'}).join('')+'</div></div>';
+  if(!noRate)h+='<div class="field"><span class="label">Моя оценка</span><div class="ratepick">'+[1,2,3,4,5,6,7,8,9,10].map(function(n){return '<button class="r'+n+' '+(o.my===n?'on':'')+'" data-act="addMy" data-a="'+n+'">'+n+'</button>'}).join('')+'</div></div>';
   h+='<div class="field"><span class="label">Когда</span><input class="in" type="date" data-k="adate" value="'+esc(I.draft('adate',o.date))+'" max="'+I.today()+'"></div>';
   h+='<div class="field"><span class="label">С кем</span><div class="chips">'+d.with.slice(0,14).map(function(n){return '<button class="chip'+(o.with.indexOf(n)>=0?' on':'')+'" data-act="addWith" data-a="'+esc(n)+'">'+esc(n)+'</button>'}).join('')+
     '<input class="in" style="width:140px;height:34px;border-radius:999px" placeholder="+ имя" data-k="neww" data-enter="addNewWith" value="'+esc(I.draft('neww',''))+'"></div><p class="small" style="margin-top:6px">Никого не выбрали — значит, один.</p></div>';
@@ -455,14 +495,19 @@ function itemSheet(o){
     '<div class="meta">'+esc(meta)+'</div><div class="meta">'+esc(x.genres.join(', '))+'</div>'+(x.dir.length?'<div class="meta">'+(x.kind==='tv'?'Создатели':'Режиссёр')+': '+x.dir.slice(0,2).map(function(p){return '<a href="#" data-act="mvPerson" data-a="'+p.id+'" style="color:inherit">'+esc(p.name)+'</a>'}).join(', ')+'</div>':'')+
     '<div class="chips mt"><button class="chip'+(x.fav?' on':'')+'" data-act="mvFav" data-a="'+x.id+'">♥ '+(x.fav?'Любимое':'В любимые')+'</button>'+(x.trailer?'<a class="chip" href="https://www.youtube.com/watch?v='+esc(x.trailer)+'" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">'+ic('play')+'Трейлер</a>':'')+'</div></div></div>';
   /* рейтинги */
-  var rb=[];if(x.my)rb.push(['Моя',x.my]);if(r.imdb)rb.push(['IMDb',n1(r.imdb)]);if(r.rt!=null)rb.push(['Rotten T.',r.rt+'%']);if(r.meta!=null)rb.push(['Metacritic',r.meta]);if(r.kp)rb.push(['Кинопоиск',n1(r.kp)]);if(!r.imdb&&r.tmdb)rb.push(['TMDB',n1(r.tmdb)]);
-  if(rb.length)h+='<div class="rbox">'+rb.map(function(b){return '<div><b>'+b[1]+'</b><span>'+b[0]+'</span></div>'}).join('')+'</div>';
+  var rb=[];if(x.my)rb.push('<div class="rt mine s'+x.my+'"><span class="lg">★ Моя</span><b>'+x.my+'<small>/10</small></b></div>');
+  if(r.imdb)rb.push('<div class="rt"><span class="lg rt-imdb">IMDb</span><b>'+n1(r.imdb)+'</b></div>');
+  if(r.rt!=null)rb.push('<div class="rt" data-tip="Rotten Tomatoes — доля положительных рецензий критиков"><span class="lg plain">'+(r.rt>=60?RT_F:RT_R)+'Tomatoes</span><b>'+r.rt+'<small>%</small></b></div>');
+  if(r.meta!=null)rb.push('<div class="rt"><span class="lg '+mcC(r.meta)+'" style="color:#fff">Metacritic</span><b>'+r.meta+'</b></div>');
+  if(r.kp)rb.push('<div class="rt"><span class="lg rt-kp">Кинопоиск</span><b>'+n1(r.kp)+'</b></div>');
+  if(!r.imdb&&r.tmdb)rb.push('<div class="rt"><span class="lg rt-tmdb">TMDB</span><b>'+n1(r.tmdb)+'</b></div>');
+  if(rb.length)h+='<div class="rbox">'+rb.join('')+'</div>';
   if(r.votes)h+='<p class="small">IMDb: '+r.votes.toLocaleString('ru-RU')+' голосов'+(x.awards?' · '+esc(x.awards):'')+'</p>';
   if(busy[x.id])h+='<p class="small">Загружаю данные…</p>';else if(x.err)h+='<p class="small neg">'+esc(x.err)+'</p>';
   /* действия по статусу */
   if(x.st==='want')h+='<div class="btns mt2"><button class="btn" data-act="mvSeenNow" data-a="'+x.id+'">'+ic('check')+'Посмотрел</button>'+(x.kind==='tv'?'<button class="btn ghost" data-act="mvWatch" data-a="'+x.id+'">Начал смотреть</button>':'')+'</div>';
   else{
-    h+='<div class="field"><span class="label">Моя оценка</span><div class="ratepick">'+[1,2,3,4,5,6,7,8,9,10].map(function(n){return '<button class="'+(x.my===n?'on':'')+'" data-act="mvMy" data-a="'+x.id+':'+n+'">'+n+'</button>'}).join('')+'</div></div>';
+    h+='<div class="field"><span class="label">Моя оценка</span><div class="ratepick">'+[1,2,3,4,5,6,7,8,9,10].map(function(n){return '<button class="r'+n+' '+(x.my===n?'on':'')+'" data-act="mvMy" data-a="'+x.id+':'+n+'">'+n+'</button>'}).join('')+'</div></div>';
     if(x.kind==='tv')h+=tvBlock(x);
     h+='<div class="field"><span class="label">Мой отзыв</span><textarea class="in" data-chg="mvReview" data-a="'+x.id+'" placeholder="Что понравилось, что нет…">'+esc(x.review||'')+'</textarea></div>';
     h+='<div class="field"><span class="label">Просмотры</span>'+(x.views.length?x.views.slice().sort(function(a,b){return a.date<b.date?1:-1}).map(function(v){
@@ -496,7 +541,7 @@ A.mvMy=function(a){var p=a.split(':'),x=byId(p[0]);x.my=x.my===+p[1]?null:+p[1];
 A.mvFav=function(id){var x=byId(id);x.fav=!x.fav;save();I.render();return 'ov'};
 A.mvReview=function(v,el){var x=byId(el.dataset.a);x.review=String(v).trim();save();return 'none'};
 A.mvRefresh=function(id){var x=byId(id);x.at=0;x.rAt=0;details(x,true);return 'ov'};
-A.mvDel=function(id){var x=byId(id);if(!confirm('Удалить «'+x.title+'»?'))return 'none';D().items=D().items.filter(function(y){return y.id!==id});save();I.close();I.render();return 'none'};
+A.mvDel=function(id){var x=byId(id);if(!confirm('Удалить «'+x.title+'»?'))return 'none';D().items=D().items.filter(function(y){return y.id!==id});D().del['m:'+id]=Date.now();save();I.close();I.render();return 'none'};
 A.mvToWant=function(id){var x=byId(id);x.st='want';save();I.render();return 'ov'};
 A.mvSeenNow=function(id,el,e){if(e)e.stopPropagation();var x=byId(id);if(!UI.ov||UI.ov.id!==id)I.open({m:'movies',k:'item',id:id,full:true});UI.ov.edit={vid:null,date:I.today(),with:[],where:D().where[0]||'',my:x.my,seenNow:true};I.renderOv(false);return 'none'};
 A.mvWatch=function(id){var x=byId(id);x.st='watching';x.prog=x.prog||{s:1,e:0};save();I.render();return 'ov'};
@@ -520,7 +565,7 @@ A.vMy=function(a){var e=UI.ov.edit;e.my=e.my===+a?null:+a;return 'ov'};
 function editViewSheet(o,x){var e=o.edit,d=D();
   var h='<div class="shead"><button class="icon" data-act="vCancel">'+ic('chevron-left')+'</button><h2>'+esc(x.title)+'</h2></div>';
   h+='<div class="label">'+(e.vid?'Изменить просмотр':e.seenNow?'Посмотрел':'Новый просмотр')+'</div>';
-  if(e.seenNow)h+='<div class="field"><span class="label">Моя оценка</span><div class="ratepick">'+[1,2,3,4,5,6,7,8,9,10].map(function(n){return '<button class="'+(e.my===n?'on':'')+'" data-act="vMy" data-a="'+n+'">'+n+'</button>'}).join('')+'</div></div>';
+  if(e.seenNow)h+='<div class="field"><span class="label">Моя оценка</span><div class="ratepick">'+[1,2,3,4,5,6,7,8,9,10].map(function(n){return '<button class="r'+n+' '+(e.my===n?'on':'')+'" data-act="vMy" data-a="'+n+'">'+n+'</button>'}).join('')+'</div></div>';
   h+=viewForm({st:'seen',with:e.with,where:e.where,date:e.date,pick:x},false,true);
   h+='<button class="btn block mt2" data-act="vSave">Сохранить</button>';
   return h}
@@ -585,7 +630,7 @@ function pickSheet(o){var genres=count(D().items.filter(function(x){return x.st=
   var x=byId(o.cur);
   if(!x)return h+'<div class="empty">Под такие условия ничего нет в списке «Хочу»</div>';
   h+='<div class="mhead mt2">'+posterH(x,'lg')+'<div class="mi"><h2>'+esc(x.title)+'</h2><div class="meta">'+[yearOf(x),x.runtime?x.runtime+' мин':'',x.genres.slice(0,3).join(', ')].filter(Boolean).map(esc).join(' · ')+'</div>'+
-    '<div class="rates" style="font-size:14px;margin-top:8px">'+(x.r.imdb?'IMDb <em>'+n1(x.r.imdb)+'</em>':'')+(x.r.rt!=null?' RT <em>'+x.r.rt+'%</em>':'')+'</div>'+(x.overview?'<p class="small" style="display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden">'+esc(x.overview)+'</p>':'')+'</div></div>';
+    '<div class="rates" style="margin-top:8px">'+badges(x.r,true).join('')+'</div>'+(x.overview?'<p class="small" style="display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden">'+esc(x.overview)+'</p>':'')+'</div></div>';
   h+='<div class="btns mt2"><button class="btn ghost" data-act="pickAgain">'+ic('shuffle')+'Другой</button><button class="btn" data-act="mvOpen" data-a="'+x.id+'">Открыть</button></div>';
   return h}
 
@@ -612,15 +657,39 @@ function setView(){var k=D().keys,h=I.back('Фильмы: базы и рейти
   if(D().items.length)h+='<button class="btn ghost block mt" data-act="mvRefreshAll">'+ic('refresh-cw')+'Обновить данные всех фильмов</button>';
   h+='<p class="small">Ключи хранятся только на этом устройстве и в вашей резервной копии.</p>';
   return h}
-A.keySet=function(v,el){D().keys[el.dataset.a]=String(v).trim();save();if(el.dataset.a!=='tmdb'){D().items.forEach(function(x){x.rAt=0})}};
+A.keySet=function(v,el){D().keys[el.dataset.a]=String(v).trim();D().kt=Date.now();delete SV[el.dataset.a];save();if(el.dataset.a!=='tmdb'){D().items.forEach(function(x){x.rAt=0})}};
 A.keyTest=function(){var k=D().keys,out=[];
   Promise.all([k.tmdb?tmdb('/configuration').then(function(){out.push('TMDB ✓')},function(e){out.push(e.message)}):Promise.resolve(out.push('TMDB — нет ключа')),
     k.omdb?omdb('tt0111161').then(function(j){out.push(j&&j.imdbRating?'OMDb ✓':'OMDb ?')},function(e){out.push(e.message)}):null,
     k.kp?kp('/v1.4/movie?externalId.imdb=tt0111161&limit=1&selectFields=id').then(function(){out.push('Кинопоиск ✓')},function(e){out.push(e.message)}):null]).then(function(){alert(out.join('\n'))});return 'none'};
 A.mvRefreshAll=function(){var L=D().items.slice(),i=0;I.toast('Обновляю '+L.length+' …');(function next(){if(i>=L.length){I.toast('Готово');return}var x=L[i++];x.at=0;x.rAt=0;details(x,true).then(function(){setTimeout(next,200)})})();return 'none'};
 
+/* ---------- синхронизация: что отправлять, как объединять ---------- */
+function syncOut(){var d=D();stamp();return{items:d.items,del:d.del,keys:d.keys,kt:d.kt||0,with:d.with,where:d.where,use:d.use}}
+function syncMerge(L,R){
+  L=I.clone(L);R=I.clone(R);var M={items:[],del:{},keys:L.keys||{},kt:L.kt||0,with:[],where:[],use:{}},cut=Date.now()-400*864e5;
+  [L.del||{},R.del||{}].forEach(function(d){Object.keys(d).forEach(function(k){if(d[k]>cut)M.del[k]=Math.max(M.del[k]||0,d[k])})});
+  var by={};(L.items||[]).concat(R.items||[]).forEach(function(x){var o=by[x.id];if(!o||(x.u||0)>(o.u||0)||(x.u||0)===(o.u||0)&&JSON.stringify(x)>JSON.stringify(o))by[x.id]=x});
+  var ids=Object.keys(by).sort(),seen={};
+  ids.forEach(function(id){var x=by[id];if(M.del['m:'+id])return;
+    /* один и тот же фильм, добавленный на двух устройствах, — сливаем в запись с меньшим id */
+    var k=x.tmdb?x.kind+':'+x.tmdb:null,o=k&&seen[k];
+    if(!o){if(k)seen[k]=x;M.items.push(x);return}
+    var nw=(x.u||0)>(o.u||0)?x:o,vs={};o.views.concat(x.views).forEach(function(v){vs[v.id]=v});
+    o.views=Object.keys(vs).sort().map(function(v){return vs[v]});
+    ['my','review','fav','prog','sr'].forEach(function(f){if(nw[f]!=null&&nw[f]!=='')o[f]=nw[f]});
+    o.st=o.st==='seen'||x.st==='seen'?'seen':o.st==='watching'||x.st==='watching'?'watching':'want';
+    o.u=Math.max(o.u||0,x.u||0);M.del['m:'+x.id]=o.u});
+  if((R.kt||0)>(L.kt||0)){M.keys=R.keys||{};M.kt=R.kt}
+  ['with','where'].forEach(function(f){var s2={};(L[f]||[]).concat(R[f]||[]).forEach(function(n){if(!s2[n]){s2[n]=1;M[f].push(n)}})});
+  [L.use||{},R.use||{}].forEach(function(u){Object.keys(u).forEach(function(dev){var a=M.use[dev]=M.use[dev]||{};Object.keys(u[dev]||{}).forEach(function(sv){var e=u[dev][sv],o=a[sv];if(!o||e.d>o.d||e.d===o.d&&e.n>o.n)a[sv]=e})})});
+  return M;
+}
+function syncApply(M){var d=D();['items','del','keys','kt','with','where','use'].forEach(function(k){d[k]=M[k]});fix(d);hsBuild();I.save('movies',true);I.render();if(UI.ov)I.renderOv(false)}
+I.mvSync={out:syncOut,merge:syncMerge,apply:syncApply};
+
 I.register({id:'movies',tab:true,order:2,title:'Фильмы',icon:'clapperboard',fix:fix,render:render,
-  init:function(){onDetails();setTimeout(daily,4000);D().items.forEach(function(x){if(!x.at&&x.tmdb)setTimeout(function(){details(x)},1500)})},
+  svc:svc,init:function(){hsBuild();onDetails();setTimeout(daily,4000);D().items.forEach(function(x){if(!x.at&&x.tmdb)setTimeout(function(){details(x)},1500)})},
   onShow:function(){daily()},setRows:setRows,setView:setView,
   fab:function(){return '<button class="fab" data-act="mvAdd" aria-label="Добавить">'+ic('plus')+'</button>'},
   sheet:function(o){return o.k==='add'?addSheet(o):o.k==='bulk'?bulkSheet(o):o.k==='item'?itemSheet(o):o.k==='person'?personSheet(o):o.k==='pick'?pickSheet(o):o.k==='filter'?filterSheet(o):''},

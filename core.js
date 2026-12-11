@@ -2,8 +2,8 @@
    Каждый раздел (today.js, movies.js) регистрирует себя в IDEAL.mods и хранит свои данные отдельно. */
 var IDEAL=(function(){
 'use strict';
-var APP_VERSION='1'; /* = version в version.json и CACHE в sw.js */
-var I={v:APP_VERSION,mods:{},A:{},UI:{tab:'today',sv:null,ov:null,d:{}},data:{}};
+var APP_VERSION='2'; /* = version в version.json и CACHE в sw.js */
+var I={v:APP_VERSION,mods:{},A:{},UI:{tab:'',sv:null,ov:null,d:{}},data:{},mut:0};
 var UI=I.UI,A=I.A;
 var app,ov,tipEl,toastEl;
 
@@ -30,6 +30,7 @@ function toast(t){toastEl.textContent=t;toastEl.classList.add('show');clearTimeo
 function sw(on,act,extra){return '<button class="sw'+(on?' on':'')+'" data-act="'+act+'"'+(extra||'')+' aria-pressed="'+!!on+'"></button>'}
 function navRow(title,sub,act,arg){return '<button class="navrow" data-act="'+act+'"'+(arg!=null?' data-a="'+esc(arg)+'"':'')+'><span><b>'+title+'</b>'+(sub?'<span class="small">'+sub+'</span>':'')+'</span>'+ic('chevron-right')+'</button>'}
 function back(title,act){return '<div class="topbar"><button class="icon solid" data-act="'+(act||'setBack')+'" aria-label="Назад">'+ic('chevron-left')+'</button><h2 style="flex:1">'+title+'</h2></div>'}
+I.dev=(function(){try{var d=localStorage.getItem('ideal-dev');if(!d){d=newId();localStorage.setItem('ideal-dev',d)}return d}catch(e){return 'x'}})();
 Object.assign(I,{pad:pad,esc:esc,ic:ic,today:today,U:U,addDays:addDays,wdi:wdi,MONG:MONG,MONS:MONS,MON:MON,WD:WD,WDL:WDL,dayName:dayName,dmy:dmy,
   plural:plural,newId:newId,clone:clone,draft:draft,cap:cap,toast:toast,sw:sw,navRow:navRow,back:back});
 
@@ -42,7 +43,7 @@ function lsGet(k){try{var s=localStorage.getItem('ideal-'+k);return s?JSON.parse
 function lsPut(k,v){try{localStorage.setItem('ideal-'+k,JSON.stringify(v))}catch(e){}}
 I.load=function(k){return idbGet(k).then(function(v){return v!=null?v:lsGet(k)})};
 /* сохранить раздел k (данные I.data[k]) — с задержкой */
-I.save=function(k,now){clearTimeout(saveT[k]);var go=function(){delete saveT[k];var v=I.data[k];if(v==null)return;v=clone(v);idbPut(k,v).then(function(){try{localStorage.removeItem('ideal-'+k)}catch(e){}},function(){lsPut(k,v)})};if(now)go();else saveT[k]=setTimeout(go,150)};
+I.save=function(k,now){if(!now){I.mut++;for(var hk in I.mods)if(I.mods[hk].onSave)I.mods[hk].onSave(k)}clearTimeout(saveT[k]);var go=function(){delete saveT[k];var v=I.data[k];if(v==null)return;v=clone(v);idbPut(k,v).then(function(){try{localStorage.removeItem('ideal-'+k)}catch(e){}},function(){lsPut(k,v)})};if(now)go();else saveT[k]=setTimeout(go,150)};
 I.flush=function(){for(var k in saveT){clearTimeout(saveT[k]);I.save(k,true)}};
 /* кэш (погода и т. п.) — не в резервной копии */
 I.cacheGet=function(k){return idbGet('c:'+k).then(function(v){return v!=null?v:lsGet('c:'+k)})};
@@ -99,15 +100,31 @@ function tip(e){var el=e.target.closest('[data-tip]');if(!el){tipEl.classList.re
   var w=tipEl.offsetWidth,h=tipEl.offsetHeight,x=Math.min(window.innerWidth-w-8,Math.max(8,r.left+r.width/2-w/2)),y=r.top-h-8;if(y<8)y=r.bottom+8;
   tipEl.style.left=x+'px';tipEl.style.top=y+'px';clearTimeout(tip.t);tip.t=setTimeout(function(){tipEl.classList.remove('show')},2600)}
 
+/* ---------- сервисы: работает ли и сколько лимита осталось ---------- */
+/* модуль отдаёт svc(): [{name, st:'ok'|'err'|'off'|'wait', note, used, lim}] */
+function svcCard(){
+  var L=[];Object.keys(I.mods).forEach(function(k){if(I.mods[k].svc)L=L.concat(I.mods[k].svc())});
+  if(!L.length)return '';
+  return '<div class="card"><h3>Сервисы</h3>'+L.map(function(s,i){
+    var st={ok:['ok','Работает'],err:['err','Ошибка'],off:['off','Не подключено'],wait:['wait','Ещё не проверялось']}[s.st]||['off',''];
+    var h='<div class="svc'+(i?'':' first')+'"><div class="between"><b>'+esc(s.name)+'</b><span class="sst '+st[0]+'"><i></i>'+st[1]+'</span></div>';
+    if(s.lim){var left=Math.max(0,s.lim-(s.used||0)),f=left/s.lim,c=f>.3?'g':f>.1?'y':'r';
+      h+='<div class="lim"><i class="'+c+'" style="width:'+Math.max(2,Math.round(f*100))+'%"></i></div><div class="small" style="margin-top:4px">Осталось сегодня '+left+' из '+s.lim+(s.reset?' · '+s.reset:'')+'</div>'}
+    else if(s.used!=null)h+='<div class="lim"><i class="g" style="width:100%"></i></div><div class="small" style="margin-top:4px">Сегодня '+s.used+' '+plural(s.used,'запрос','запроса','запросов')+' · дневного лимита нет</div>';
+    if(s.note)h+='<div class="small'+(s.st==='err'?' neg':'')+'" style="margin-top:4px">'+esc(s.note)+'</div>';
+    return h+'</div>'}).join('')+'</div>';
+}
+
 /* ---------- настройки ---------- */
 function viewSettings(){
   if(UI.sv){var p=UI.sv.split(':'),m=I.mods[p[0]];if(m&&m.setView)return m.setView(p[1]);if(UI.sv==='backup')return viewBackup();if(UI.sv==='lic')return viewLic()}
   var h='<h1>Настройки</h1><div class="sub">Идеал · версия '+APP_VERSION+'</div>';
+  h+=svcCard();
   if(I.upd)h+='<div class="card"><div class="between"><h3>Доступно обновление · версия '+esc(I.upd.version)+'</h3></div>'+
     (I.upd.releases||[]).filter(function(r){return I.vcmp(r.v,APP_VERSION)>0}).slice(0,5).map(function(r){return '<div class="small"><b>Версия '+esc(r.v)+'</b></div><ul class="notes">'+r.notes.map(function(n){return '<li>'+esc(n)+'</li>'}).join('')+'</ul>'}).join('')+
     '<button class="btn block mt2" data-act="update">'+ic('refresh-cw')+'Обновить</button></div>';
   var rows=[];
-  TABS.slice().sort(function(a,b){return a.order-b.order}).forEach(function(m){if(m.setRows)rows=rows.concat(m.setRows())});
+  Object.keys(I.mods).map(function(k){return I.mods[k]}).sort(function(a,b){return (a.order||9)-(b.order||9)}).forEach(function(m){if(m.setRows)rows=rows.concat(m.setRows())});
   h+='<div class="card">'+rows.join('')+'</div>';
   h+='<div class="card">'+navRow('Резервная копия',I.data.meta&&I.data.meta.lastBackup?'Последняя: '+dmy(I.data.meta.lastBackup):'Ещё не сохранялась','setView','backup')+
     (isIOS()&&!standalone()?navRow('Установка','Добавить на экран «Домой»','howInstall'):'')+
@@ -179,6 +196,7 @@ I.start=function(){
     });
   }).then(function(){
     var h=location.hash.slice(1);if(I.mods[h]&&I.mods[h].tab)UI.tab=h;
+    if(!I.mods[UI.tab]||!I.mods[UI.tab].tab)UI.tab=TABS.slice().sort(function(a,b){return a.order-b.order})[0].id;
     I.loaded=true;I.render();
     for(var k in I.mods)if(I.mods[k].init)I.mods[k].init();
     checkUpdate();setInterval(checkUpdate,120e3);

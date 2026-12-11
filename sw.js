@@ -1,8 +1,8 @@
 // Идеал · service worker: офлайн-кэш, постеры фильмов, уведомления.
 // Новая версия ставится кнопкой «Обновить» в настройках (её показывает version.json).
-const CACHE = 'ideal-v1';
+const CACHE = 'ideal-v2';
 const IMG = 'ideal-img';
-const FILES = ['./', './index.html', './wear.js', './icons.js', './core.js', './today.js', './movies.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const FILES = ['./', './index.html', './icons.js', './core.js', './movies.js', './sync.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
