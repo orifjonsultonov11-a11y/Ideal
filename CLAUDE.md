@@ -61,9 +61,10 @@
 - Рендер и события — как в «Бюджете»: `render()` целиком, `renderOv()` для шторки, `data-act` → `IDEAL.A`, `'ov'` — перерисовать только шторку, `'none'` — ничего; `data-k` — черновики полей, `data-chg` / `data-live` / `data-enter` — обработчики полей.
 - Резервная копия: JSON `{app:'ideal', v:1, data:{today, movies}}`.
 
-**Релиз = новая версия в трёх местах:** `APP_VERSION` в `core.js`, `CACHE` в `sw.js` (`ideal-v8`), `version.json` (версия + запись в `releases`). Нумерация как в «Бюджете»: 1, 2, … 17, затем 17.1 … Новый файл — добавить в `FILES` в `sw.js`.
+**Релиз = новая версия в трёх местах:** `APP_VERSION` в `core.js`, `CACHE` в `sw.js` (`ideal-v9`), `version.json` (версия + запись в `releases`). Нумерация как в «Бюджете»: 1, 2, … 17, затем 17.1 … Новый файл — добавить в `FILES` в `sw.js`.
 
 ## Как проверять
+- `render()`/`renderOv()` сами возвращают фокус и курсор в поле, где печатали (`focusKeep`/`focusBack` в `core.js`: по `data-k` или `data-chg`+`data-a`). Проверять ввод с клавиатуры посимвольно (`keyboard.type`), не только `fill`.
 - У всех `svg` размер по умолчанию 20×20 (`svg{width:20px;height:20px}`), иначе Chrome растягивает значок без своего правила на всю ширину. Проверять и ширину компьютера (≥ 1024 px), не только 390.
 - `python3 -m http.server` в корне, Playwright (Chromium, 390×844, `timezoneId: 'Asia/Tashkent'`), время — подменой `Date`, ответы Open-Meteo/TMDB/OMDb — через `context.route` с синтетическими данными.
 - Светлая и тёмная темы; скриншоты смотреть глазами.

@@ -2,7 +2,7 @@
    Каждый раздел (today.js, movies.js) регистрирует себя в IDEAL.mods и хранит свои данные отдельно. */
 var IDEAL=(function(){
 'use strict';
-var APP_VERSION='8'; /* = version в version.json и CACHE в sw.js */
+var APP_VERSION='9'; /* = version в version.json и CACHE в sw.js */
 var I={v:APP_VERSION,mods:{},A:{},UI:{tab:'',sv:null,ov:null,d:{}},data:{},mut:0};
 var UI=I.UI,A=I.A;
 var app,ov,tipEl,toastEl;
@@ -54,16 +54,24 @@ var TABS=[];
 I.register=function(m){I.mods[m.id]=m;if(m.tab)TABS.push(m)};
 function tabbar(){var t=TABS.slice().sort(function(a,b){return a.order-b.order});t.push({id:'set',title:'Настройки',icon:'settings'});
   return '<nav class="tabbar">'+t.map(function(m){return '<button class="'+(UI.tab===m.id?'on':'')+'" data-act="tab" data-a="'+m.id+'">'+ic(m.icon)+'<span>'+m.title+'</span>'+(m.id==='set'&&I.upd?'<i class="dot"></i>':'')+'</button>'}).join('')+'</nav>'}
+/* перерисовка заменяет поля — возвращаем фокус и курсор в поле, где печатали */
+function focusKeep(){var el=document.activeElement;if(!el||!/^(INPUT|TEXTAREA)$/.test(el.tagName))return null;
+  var sel=null;try{sel=[el.selectionStart,el.selectionEnd]}catch(e){}
+  var q=el.dataset.k!=null?'[data-k="'+el.dataset.k+'"]':el.dataset.chg&&el.dataset.a?'[data-chg="'+el.dataset.chg+'"][data-a="'+el.dataset.a+'"]':null;
+  return q?{q:q,sel:sel,inOv:!!el.closest('#ov')}:null}
+function focusBack(f){if(!f)return;var el=document.querySelector((f.inOv?'#ov ':'#app ')+f.q);if(!el||el===document.activeElement)return;
+  el.focus({preventScroll:true});if(f.sel&&f.sel[0]!=null)try{el.setSelectionRange(f.sel[0],f.sel[1])}catch(e){}}
 I.render=function(){
-  if(!app)return;
+  if(!app)return;var fk=focusKeep();
   var y=window.scrollY,key=UI.tab+'|'+(UI.sv||'')+'|'+(I.mods[UI.tab]&&I.mods[UI.tab].key?I.mods[UI.tab].key():'');
   var h;try{h=UI.tab==='set'?viewSettings():I.mods[UI.tab].render()}catch(e){console.error(e);h='<div class="card"><b>Ошибка</b><p class="small">'+esc(e.message)+'</p></div>'}
   app.innerHTML='<div class="wrap">'+h+'</div>'+tabbar()+(UI.tab!=='set'&&I.mods[UI.tab]&&I.mods[UI.tab].fab?I.mods[UI.tab].fab():'');
   if(key===I.lastKey)window.scrollTo(0,y);else window.scrollTo(0,0);I.lastKey=key;
-  I.renderOv(false);
+  I.renderOv(false);focusBack(fk);
 };
 /* оверлей (шторка): UI.ov = {m: модуль, ...}; анимация — только при открытии */
 I.renderOv=function(anim){
+  var fk=anim?null:focusKeep();
   if(!UI.ov){ov.innerHTML='';ov.className='';document.body.style.overflow='';return}
   var m=UI.ov.m==='set'?{sheet:setSheet}:I.mods[UI.ov.m],h='';
   try{h=m.sheet(UI.ov)}catch(e){console.error(e);h='<b>Ошибка</b><p class="small">'+esc(e.message)+'</p>'}
@@ -72,6 +80,7 @@ I.renderOv=function(anim){
   ov.innerHTML='<div class="sheet-bg" data-act="ovClose"></div><div class="sheet'+(UI.ov.full?' full':'')+'"><div class="grab"></div>'+h+'</div>';
   document.body.style.overflow='hidden';
   if(!anim){sc=ov.querySelector('.sheet');if(sc)sc.scrollTop=st}
+  focusBack(fk);
 };
 I.open=function(o){UI.ov=o;UI.d={};I.renderOv(true)};
 I.close=function(){UI.ov=null;UI.d={};I.renderOv()};
