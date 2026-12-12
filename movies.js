@@ -72,7 +72,7 @@ function kp(path){var k=D().keys.kp;if(!k)return Promise.resolve(null);
     if(r.status===401){throw new Error('Кинопоиск: неверный ключ')}
     if(r.status===403||r.status===429){bump('kp',true);throw new Error('Кинопоиск: лимит на сегодня исчерпан')}
     if(!r.ok)throw new Error('Кинопоиск: ошибка '+r.status);return r.json()})
-    .then(function(j){svSet('kp',true);return j},function(e){e=netErr(e,'Кинопоиск');svSet('kp',false,e.message);throw e})}
+    .then(function(j){svSet('kp',true);return j},function(e){if(e instanceof TypeError&&navigator.onLine!==false)e=new Error('Кинопоиск: ключ не принят или сервис недоступен — проверьте ключ (бот @poiskkinodev_bot)');e=netErr(e,'Кинопоиск');svSet('kp',false,e.message);throw e})}
 function svc(){var k=D().keys,st=function(s){return !k[s]?'off':SV[s]?(SV[s].ok?'ok':'err'):'wait'},note=function(s){return k[s]&&SV[s]&&!SV[s].ok?SV[s].msg:''};
   return [{name:'TMDB — фильмы, постеры, актёры',st:st('tmdb'),note:note('tmdb')||(k.tmdb?'':'Нужен ключ: Настройки → Фильмы'),used:k.tmdb?useOf('tmdb'):null},
     {name:'OMDb — IMDb, Rotten Tomatoes',st:st('omdb'),note:note('omdb')||(k.omdb?'':'Нужен ключ: Настройки → Фильмы'),used:k.omdb?useOf('omdb'):null,lim:k.omdb?LIM.omdb:0,reset:'обновится в 05:00'},
@@ -94,7 +94,7 @@ function fromLink(s){
   if((m=s.match(/(tt\d{5,10})/)))return tmdb('/find/'+m[1],{external_source:'imdb_id'}).then(function(j){var r=(j.movie_results||[]).map(function(x){x.media_type='movie';return x}).concat((j.tv_results||[]).map(function(x){x.media_type='tv';return x}));return r.map(fromSearch)});
   if((m=s.match(/themoviedb\.org\/(movie|tv)\/(\d+)/)))return tmdb('/'+m[1]+'/'+m[2]).then(function(r){r.media_type=m[1];return [fromSearch(r)]});
   if((m=s.match(/kinopoisk\.ru\/(?:film|series)\/(\d+)/))){if(!D().keys.kp)return Promise.reject(new Error('Для ссылок Кинопоиска нужен ключ poiskkino.dev (Настройки → Фильмы)'));
-    return kp('/v1.4/movie/'+m[1]).then(function(j){var e=j&&j.externalId||{};if(e.tmdb)return tmdb('/'+(j.isSeries?'tv':'movie')+'/'+e.tmdb).then(function(r){r.media_type=j.isSeries?'tv':'movie';return [fromSearch(r)]});
+    return kp('/v1.5/movie/'+m[1]).then(function(j){var e=j&&j.externalId||{};if(e.tmdb)return tmdb('/'+(j.isSeries?'tv':'movie')+'/'+e.tmdb).then(function(r){r.media_type=j.isSeries?'tv':'movie';return [fromSearch(r)]});
       if(e.imdb)return fromLink(e.imdb);return search((j.name||j.alternativeName||'')+(j.year?' '+j.year:''))})}
   if((m=s.match(/letterboxd\.com\/film\/([a-z0-9-]+)/i))){var sl=m[1].replace(/-(\d{4})$/,' $1').replace(/-/g,' ');return search(sl)}
   return null;
@@ -139,7 +139,7 @@ function ratings(x,force){
     x.r.imdb=j.imdbRating&&j.imdbRating!=='N/A'?+j.imdbRating:null;x.r.votes=j.imdbVotes&&j.imdbVotes!=='N/A'?+j.imdbVotes.replace(/\D/g,''):null;
     var rt=(j.Ratings||[]).filter(function(y){return y.Source==='Rotten Tomatoes'})[0];x.r.rt=rt?parseInt(rt.Value,10):null;
     x.r.meta=j.Metascore&&j.Metascore!=='N/A'?+j.Metascore:null;x.awards=j.Awards&&j.Awards!=='N/A'?j.Awards:null}).catch(function(e){x.err=e.message}));
-  if(D().keys.kp&&(x.imdb||x.title))ps.push(kp('/v1.4/movie?'+(x.imdb?'externalId.imdb='+x.imdb:'query='+encodeURIComponent(x.title))+'&selectFields=id&selectFields=rating&limit=1').then(function(j){
+  if(D().keys.kp&&(x.imdb||x.title))ps.push(kp(x.imdb?'/v1.5/movie?externalId.imdb='+x.imdb+'&selectFields=id&selectFields=rating&limit=1':'/v1.5/movie/search?limit=1&query='+encodeURIComponent(x.orig||x.title)).then(function(j){
     var d=j&&j.docs&&j.docs[0];if(d&&d.rating){x.r.kp=d.rating.kp?Math.round(d.rating.kp*10)/10:null;x.kpId=d.id;if(!x.r.imdb&&d.rating.imdb)x.r.imdb=d.rating.imdb}}).catch(function(){}));
   return Promise.all(ps).then(function(){if(ps.length)x.rAt=Date.now();save()});
 }
@@ -741,11 +741,11 @@ function setView(){var k=D().keys,h=I.back('Фильмы: базы и рейти
   if(D().items.length)h+='<button class="btn ghost block mt" data-act="mvRefreshAll">'+ic('refresh-cw')+'Обновить данные всех фильмов</button>';
   h+='<p class="small">Ключи хранятся только на этом устройстве и в вашей резервной копии.</p>';
   return h}
-A.keySet=function(v,el){D().keys[el.dataset.a]=String(v).trim();D().kt=Date.now();D().kts[el.dataset.a]=D().kt;delete SV[el.dataset.a];save();if(el.dataset.a!=='tmdb'){D().items.forEach(function(x){x.rAt=0})}};
+A.keySet=function(v,el){var n=el.dataset.a,me=D().use[I.dev];D().keys[n]=String(v).trim();D().kt=Date.now();D().kts[n]=D().kt;if(me)delete me[n];delete SV[el.dataset.a];save();if(el.dataset.a!=='tmdb'){D().items.forEach(function(x){x.rAt=0})}};
 A.keyTest=function(){var k=D().keys,out=[];
   Promise.all([k.tmdb?tmdb('/configuration').then(function(){out.push('TMDB ✓')},function(e){out.push(e.message)}):Promise.resolve(out.push('TMDB — нет ключа')),
     k.omdb?omdb('tt0111161').then(function(j){out.push(j&&j.imdbRating?'OMDb ✓':'OMDb ?')},function(e){out.push(e.message)}):null,
-    k.kp?kp('/v1.4/movie?externalId.imdb=tt0111161&limit=1&selectFields=id').then(function(){out.push('Кинопоиск ✓')},function(e){out.push(e.message)}):null]).then(function(){alert(out.join('\n'))});return 'none'};
+    k.kp?kp('/v1.5/movie?externalId.imdb=tt0111161&limit=1&selectFields=id').then(function(){out.push('Кинопоиск ✓')},function(e){out.push(e.message)}):null]).then(function(){alert(out.join('\n'))});return 'none'};
 A.mvRefreshAll=function(){var L=D().items.slice(),i=0;I.toast('Обновляю '+L.length+' …');(function next(){if(i>=L.length){I.toast('Готово');return}var x=L[i++];x.at=0;x.rAt=0;details(x,true).then(function(){setTimeout(next,200)})})();return 'none'};
 
 /* ---------- синхронизация: что отправлять, как объединять ---------- */
