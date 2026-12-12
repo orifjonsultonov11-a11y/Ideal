@@ -7,7 +7,7 @@ var IMG='https://image.tmdb.org/t/p/';
 UI.mv='seen';UI.ms='my';UI.mf={};UI.mq='';UI.my='all';
 
 function D(){return I.data.movies}
-function fix(d){d=d||{};d.items=d.items||[];d.keys=d.keys||{};d.with=d.with||[];d.where=d.where||['Дома','Кинотеатр'];d.colls=d.colls||{};d.taste=d.taste||null;d.hide=d.hide||{};delete d.recs;d.news=d.news||null;d.chk=d.chk||{};d.del=d.del||{};d.kt=d.kt||0;d.use=d.use||{};
+function fix(d){d=d||{};d.items=d.items||[];d.keys=d.keys||{};d.with=d.with||[];d.where=d.where||['Дома','Кинотеатр'];d.colls=d.colls||{};d.taste=d.taste||null;d.hide=d.hide||{};delete d.recs;d.news=d.news||null;d.chk=d.chk||{};d.del=d.del||{};d.kt=d.kt||0;d.kts=d.kts||{};Object.keys(d.keys).forEach(function(n){if(d.keys[n]&&!d.kts[n])d.kts[n]=d.kt||1});d.use=d.use||{};
   d.items.forEach(function(x){if(!x.u)x.u=x.added||1;x.views=x.views||[];x.sr=x.sr||{};x.r=x.r||{};x.genres=x.genres||[];x.cast=x.cast||[];x.dir=x.dir||[];x.countries=x.countries||[];x.lock=x.lock||{}});return d}
 function save(){stamp();I.save('movies')}
 /* время изменения u — для синхронизации: ставится при каждом сохранении, если запись поменялась */
@@ -737,7 +737,7 @@ function setView(){var k=D().keys,h=I.back('Фильмы: базы и рейти
   if(D().items.length)h+='<button class="btn ghost block mt" data-act="mvRefreshAll">'+ic('refresh-cw')+'Обновить данные всех фильмов</button>';
   h+='<p class="small">Ключи хранятся только на этом устройстве и в вашей резервной копии.</p>';
   return h}
-A.keySet=function(v,el){D().keys[el.dataset.a]=String(v).trim();D().kt=Date.now();delete SV[el.dataset.a];save();if(el.dataset.a!=='tmdb'){D().items.forEach(function(x){x.rAt=0})}};
+A.keySet=function(v,el){D().keys[el.dataset.a]=String(v).trim();D().kt=Date.now();D().kts[el.dataset.a]=D().kt;delete SV[el.dataset.a];save();if(el.dataset.a!=='tmdb'){D().items.forEach(function(x){x.rAt=0})}};
 A.keyTest=function(){var k=D().keys,out=[];
   Promise.all([k.tmdb?tmdb('/configuration').then(function(){out.push('TMDB ✓')},function(e){out.push(e.message)}):Promise.resolve(out.push('TMDB — нет ключа')),
     k.omdb?omdb('tt0111161').then(function(j){out.push(j&&j.imdbRating?'OMDb ✓':'OMDb ?')},function(e){out.push(e.message)}):null,
@@ -745,9 +745,9 @@ A.keyTest=function(){var k=D().keys,out=[];
 A.mvRefreshAll=function(){var L=D().items.slice(),i=0;I.toast('Обновляю '+L.length+' …');(function next(){if(i>=L.length){I.toast('Готово');return}var x=L[i++];x.at=0;x.rAt=0;details(x,true).then(function(){setTimeout(next,200)})})();return 'none'};
 
 /* ---------- синхронизация: что отправлять, как объединять ---------- */
-function syncOut(){var d=D();stamp();return{items:d.items,del:d.del,keys:d.keys,kt:d.kt||0,with:d.with,where:d.where,use:d.use,hide:d.hide}}
+function syncOut(){var d=D();stamp();return{items:d.items,del:d.del,keys:d.keys,kt:d.kt||0,kts:d.kts,with:d.with,where:d.where,use:d.use,hide:d.hide}}
 function syncMerge(L,R){
-  L=I.clone(L);R=I.clone(R);var M={items:[],del:{},keys:L.keys||{},kt:L.kt||0,with:[],where:[],use:{},hide:{}},cut=Date.now()-400*864e5;
+  L=I.clone(L);R=I.clone(R);var M={items:[],del:{},keys:{},kts:{},kt:Math.max(L.kt||0,R.kt||0),with:[],where:[],use:{},hide:{}},cut=Date.now()-400*864e5;
   [L.del||{},R.del||{}].forEach(function(d){Object.keys(d).forEach(function(k){if(d[k]>cut)M.del[k]=Math.max(M.del[k]||0,d[k])})});
   var by={};(L.items||[]).concat(R.items||[]).forEach(function(x){var o=by[x.id];if(!o||(x.u||0)>(o.u||0)||(x.u||0)===(o.u||0)&&JSON.stringify(x)>JSON.stringify(o))by[x.id]=x});
   var ids=Object.keys(by).sort(),seen={};
@@ -760,13 +760,16 @@ function syncMerge(L,R){
     ['my','review','fav','prog','sr'].forEach(function(f){if(nw[f]!=null&&nw[f]!=='')o[f]=nw[f]});
     o.st=o.st==='seen'||x.st==='seen'?'seen':o.st==='watching'||x.st==='watching'?'watching':'want';
     o.u=Math.max(o.u||0,x.u||0);M.del['m:'+x.id]=o.u});
-  if((R.kt||0)>(L.kt||0)){M.keys=R.keys||{};M.kt=R.kt}
+  /* ключи сервисов — каждый отдельно, по времени его изменения (у старых версий — общее kt) */
+  var kt=function(S,n){return (S.kts&&S.kts[n])||((S.keys||{})[n]?S.kt||1:0)};
+  Object.keys(Object.assign({},L.keys||{},R.keys||{})).forEach(function(n){var a=kt(L,n),b=kt(R,n),lv=(L.keys||{})[n]||'',rv=(R.keys||{})[n]||'';
+    var useR=b>a||b===a&&!lv&&rv;M.keys[n]=useR?rv:lv;M.kts[n]=Math.max(a,b)});
   ['with','where'].forEach(function(f){var s2={};(L[f]||[]).concat(R[f]||[]).forEach(function(n){if(!s2[n]){s2[n]=1;M[f].push(n)}})});
   [L.use||{},R.use||{}].forEach(function(u){Object.keys(u).forEach(function(dev){var a=M.use[dev]=M.use[dev]||{};Object.keys(u[dev]||{}).forEach(function(sv){var e=u[dev][sv],o=a[sv];if(!o||e.d>o.d||e.d===o.d&&e.n>o.n)a[sv]=e})})});
   [L.hide||{},R.hide||{}].forEach(function(h){Object.keys(h).forEach(function(k){if(h[k]>cut)M.hide[k]=Math.max(M.hide[k]||0,h[k])})});
   return M;
 }
-function syncApply(M){var d=D();['items','del','keys','kt','with','where','use','hide'].forEach(function(k){if(M[k])d[k]=M[k]});fix(d);hsBuild();I.save('movies',true);I.render();if(UI.ov)I.renderOv(false)}
+function syncApply(M){var d=D();['items','del','keys','kt','kts','with','where','use','hide'].forEach(function(k){if(M[k])d[k]=M[k]});fix(d);hsBuild();I.save('movies',true);I.render();if(UI.ov)I.renderOv(false)}
 I.mvSync={out:syncOut,merge:syncMerge,apply:syncApply};
 
 I.register({id:'movies',tab:true,order:2,title:'Фильмы',icon:'clapperboard',fix:fix,render:render,
