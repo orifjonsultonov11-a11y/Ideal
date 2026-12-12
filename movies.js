@@ -24,13 +24,15 @@ function phH(p,cls){return p?'<img class="'+(cls||'ph')+'" src="'+IMG+'w185'+p+'
 function rc(r){return r==null?'none':'s'+r}
 /* значки рейтингов */
 var RT_F='<svg viewBox="0 0 16 16"><circle cx="8" cy="9.2" r="5.8" fill="#FA320A"/><path d="M4.6 3.6c1.3.1 2.3.7 3.4 1.8 1.1-1.1 2.1-1.7 3.4-1.8-.6 1.4-1.8 2.2-3.4 2.4-1.6-.2-2.8-1-3.4-2.4z" fill="#00912D"/></svg>';
+/* логотип Кинопоиска — Simple Icons (CC0), цвет бренда #FF5500 */
+var KP_L='<svg viewBox="0 0 24 24"><path fill="#FF5500" d="M12.049 0C5.45 0 .104 5.373.104 12S5.45 24 12.049 24c3.928 0 7.414-1.904 9.592-4.844l-9.803-5.174 6.256 6.418h-3.559l-4.373-6.086V20.4h-2.89V3.6h2.89v6.095L14.535 3.6h3.559l-6.422 6.627 9.98-5.368C19.476 1.911 15.984 0 12.05 0zm10.924 7.133-9.994 4.027 10.917-.713a11.963 11.963 0 0 0-.923-3.314zm-10.065 5.68 10.065 4.054c.458-1.036.774-2.149.923-3.314l-10.988-.74z"/></svg>';
 var RT_R='<svg viewBox="0 0 16 16"><path d="M8 1.2l1.5 3 3.3-.9-.9 3.3 3 1.5-3 1.5.9 3.3-3.3-.9L8 15l-1.5-3-3.3.9.9-3.3-3-1.5 3-1.5-.9-3.3 3.3.9z" fill="#0AC855"/></svg>';
 function mcC(v){return v>=61?'mc-g':v>=40?'mc-y':'mc-r'}
 function badges(r,more){var b=[];r=r||{};
   if(r.imdb)b.push('<span class="rb imdb" data-tip="Рейтинг IMDb"><span class="lg">IMDb</span>'+n1(r.imdb)+'</span>');
   if(r.rt!=null)b.push('<span class="rb rt" data-tip="Rotten Tomatoes: '+(r.rt>=60?'«свежий» — понравился критикам':'«гнилой» — критикам не понравился')+'">'+(r.rt>=60?RT_F:RT_R)+r.rt+'%</span>');
   if(more&&r.meta!=null)b.push('<span class="rb mc" data-tip="Metacritic"><span class="lg '+mcC(r.meta)+'">MC</span>'+r.meta+'</span>');
-  if(r.kp)b.push('<span class="rb kp" data-tip="Кинопоиск"><span class="lg">КП</span>'+n1(r.kp)+'</span>');
+  if(r.kp)b.push('<span class="rb kp" data-tip="Рейтинг Кинопоиска">'+KP_L+n1(r.kp)+'</span>');
   if(!b.length&&r.tmdb)b.push('<span class="rb tmdb" data-tip="Оценка зрителей TMDB"><span class="lg">TMDB</span>'+n1(r.tmdb)+'</span>');
   return b}
 function n1(x){return x==null?'—':String(x).replace('.',',')}
@@ -499,7 +501,7 @@ function itemSheet(o){
   if(r.imdb)rb.push('<div class="rt"><span class="lg rt-imdb">IMDb</span><b>'+n1(r.imdb)+'</b></div>');
   if(r.rt!=null)rb.push('<div class="rt" data-tip="Rotten Tomatoes — доля положительных рецензий критиков"><span class="lg plain">'+(r.rt>=60?RT_F:RT_R)+'Tomatoes</span><b>'+r.rt+'<small>%</small></b></div>');
   if(r.meta!=null)rb.push('<div class="rt"><span class="lg '+mcC(r.meta)+'" style="color:#fff">Metacritic</span><b>'+r.meta+'</b></div>');
-  if(r.kp)rb.push('<div class="rt"><span class="lg rt-kp">Кинопоиск</span><b>'+n1(r.kp)+'</b></div>');
+  if(r.kp)rb.push('<div class="rt"><span class="lg plain">'+KP_L+'Кинопоиск</span><b>'+n1(r.kp)+'</b></div>');
   if(!r.imdb&&r.tmdb)rb.push('<div class="rt"><span class="lg rt-tmdb">TMDB</span><b>'+n1(r.tmdb)+'</b></div>');
   if(rb.length)h+='<div class="rbox">'+rb.join('')+'</div>';
   if(r.votes)h+='<p class="small">IMDb: '+r.votes.toLocaleString('ru-RU')+' голосов'+(x.awards?' · '+esc(x.awards):'')+'</p>';

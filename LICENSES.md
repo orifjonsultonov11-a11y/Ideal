@@ -55,3 +55,6 @@ SOFTWARE.
 - Погода и качество воздуха — [Open-Meteo](https://open-meteo.com) (CC BY 4.0); воздух — модель CAMS (Copernicus).
 - Фильмы — [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Рейтинги IMDb, Rotten Tomatoes, Metacritic — [OMDb API](https://www.omdbapi.com); Кинопоиск — [poiskkino.dev](https://poiskkino.dev).
+
+## Логотипы
+- Логотип Кинопоиска — из [Simple Icons](https://simpleicons.org) (CC0 1.0). Товарные знаки IMDb, Rotten Tomatoes, Metacritic, Кинопоиск принадлежат их владельцам и используются только чтобы показать источник рейтинга.
