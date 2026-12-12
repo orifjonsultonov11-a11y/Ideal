@@ -2,7 +2,7 @@
    Каждый раздел (today.js, movies.js) регистрирует себя в IDEAL.mods и хранит свои данные отдельно. */
 var IDEAL=(function(){
 'use strict';
-var APP_VERSION='3'; /* = version в version.json и CACHE в sw.js */
+var APP_VERSION='4'; /* = version в version.json и CACHE в sw.js */
 var I={v:APP_VERSION,mods:{},A:{},UI:{tab:'',sv:null,ov:null,d:{}},data:{},mut:0};
 var UI=I.UI,A=I.A;
 var app,ov,tipEl,toastEl;
@@ -143,7 +143,7 @@ function setSheet(o){
 function viewLic(){return back('Лицензии')+'<div class="card"><p class="small">Иконки — <b>Lucide</b> (лицензия ISC), шапка, спортивка, сапоги и маска нарисованы в том же стиле.</p>'+
   '<p class="small">Погода и качество воздуха — <b>Open-Meteo</b> (CC BY 4.0), данные о воздухе — модель CAMS (Copernicus).</p>'+
   '<p class="small">Данные о фильмах — <b>TMDB</b>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>'+
-  '<p class="small">Рейтинги IMDb, Rotten Tomatoes и Metacritic — через <b>OMDb API</b>; рейтинг Кинопоиска — через <b>kinopoisk.dev</b>.</p></div>'}
+  '<p class="small">Рейтинги IMDb, Rotten Tomatoes и Metacritic — через <b>OMDb API</b>; рейтинг Кинопоиска — через <b>poiskkino.dev</b>.</p></div>'}
 
 /* ---------- резервная копия ---------- */
 function viewBackup(){

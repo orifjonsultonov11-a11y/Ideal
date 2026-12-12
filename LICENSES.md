@@ -54,4 +54,4 @@ SOFTWARE.
 
 - Погода и качество воздуха — [Open-Meteo](https://open-meteo.com) (CC BY 4.0); воздух — модель CAMS (Copernicus).
 - Фильмы — [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
-- Рейтинги IMDb, Rotten Tomatoes, Metacritic — [OMDb API](https://www.omdbapi.com); Кинопоиск — [kinopoisk.dev](https://kinopoisk.dev).
+- Рейтинги IMDb, Rotten Tomatoes, Metacritic — [OMDb API](https://www.omdbapi.com); Кинопоиск — [poiskkino.dev](https://poiskkino.dev).

@@ -1,6 +1,13 @@
 {
-  "version": "3",
+  "version": "4",
   "releases": [
+    {
+      "v": "4",
+      "date": "2026-12-12",
+      "notes": [
+        "Кинопоиск: новый адрес сервиса — poiskkino.dev (бывший kinopoisk.dev); ключ — в боте @poiskkinodev_bot"
+      ]
+    },
     {
       "v": "3",
       "date": "2026-12-11",

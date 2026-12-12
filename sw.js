@@ -1,6 +1,6 @@
 // Идеал · service worker: офлайн-кэш, постеры фильмов, уведомления.
 // Новая версия ставится кнопкой «Обновить» в настройках (её показывает version.json).
-const CACHE = 'ideal-v3';
+const CACHE = 'ideal-v4';
 const IMG = 'ideal-img';
 const FILES = ['./', './index.html', './icons.js', './core.js', './movies.js', './sync.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 

@@ -1,5 +1,5 @@
 /* Идеал · «Фильмы»: просмотренное, «Хочу посмотреть», статистика.
-   Данные о фильмах — TMDB (на русском), рейтинги — OMDb (IMDb, Rotten Tomatoes, Metacritic) и kinopoisk.dev. Ключи — в настройках. */
+   Данные о фильмах — TMDB (на русском), рейтинги — OMDb (IMDb, Rotten Tomatoes, Metacritic) и poiskkino.dev (бывший kinopoisk.dev). Ключи — в настройках. */
 (function(I){
 'use strict';
 var A=I.A,UI=I.UI,ic=I.ic,esc=I.esc;
@@ -66,9 +66,9 @@ function omdb(imdb){var k=D().keys.omdb;if(!k||!imdb)return Promise.resolve(null
     svSet('omdb',true);return j},function(e){e=netErr(e,'OMDb');svSet('omdb',false,e.message);throw e})}
 function kp(path){var k=D().keys.kp;if(!k)return Promise.resolve(null);
   if(useOf('kp')>=LIM.kp)return Promise.resolve(null);bump('kp');
-  return fetch('https://api.kinopoisk.dev'+path,{headers:{'X-API-KEY':k,accept:'application/json'}}).then(function(r){
+  return fetch('https://api.poiskkino.dev'+path,{headers:{'X-API-KEY':k,accept:'application/json'}}).then(function(r){
     if(r.status===401){throw new Error('Кинопоиск: неверный ключ')}
-    if(r.status===403){bump('kp',true);throw new Error('Кинопоиск: лимит на сегодня исчерпан')}
+    if(r.status===403||r.status===429){bump('kp',true);throw new Error('Кинопоиск: лимит на сегодня исчерпан')}
     if(!r.ok)throw new Error('Кинопоиск: ошибка '+r.status);return r.json()})
     .then(function(j){svSet('kp',true);return j},function(e){e=netErr(e,'Кинопоиск');svSet('kp',false,e.message);throw e})}
 function svc(){var k=D().keys,st=function(s){return !k[s]?'off':SV[s]?(SV[s].ok?'ok':'err'):'wait'},note=function(s){return k[s]&&SV[s]&&!SV[s].ok?SV[s].msg:''};
@@ -91,7 +91,7 @@ function fromLink(s){
   var m;
   if((m=s.match(/(tt\d{5,10})/)))return tmdb('/find/'+m[1],{external_source:'imdb_id'}).then(function(j){var r=(j.movie_results||[]).map(function(x){x.media_type='movie';return x}).concat((j.tv_results||[]).map(function(x){x.media_type='tv';return x}));return r.map(fromSearch)});
   if((m=s.match(/themoviedb\.org\/(movie|tv)\/(\d+)/)))return tmdb('/'+m[1]+'/'+m[2]).then(function(r){r.media_type=m[1];return [fromSearch(r)]});
-  if((m=s.match(/kinopoisk\.ru\/(?:film|series)\/(\d+)/))){if(!D().keys.kp)return Promise.reject(new Error('Для ссылок Кинопоиска нужен ключ kinopoisk.dev (Настройки → Фильмы)'));
+  if((m=s.match(/kinopoisk\.ru\/(?:film|series)\/(\d+)/))){if(!D().keys.kp)return Promise.reject(new Error('Для ссылок Кинопоиска нужен ключ poiskkino.dev (Настройки → Фильмы)'));
     return kp('/v1.4/movie/'+m[1]).then(function(j){var e=j&&j.externalId||{};if(e.tmdb)return tmdb('/'+(j.isSeries?'tv':'movie')+'/'+e.tmdb).then(function(r){r.media_type=j.isSeries?'tv':'movie';return [fromSearch(r)]});
       if(e.imdb)return fromLink(e.imdb);return search((j.name||j.alternativeName||'')+(j.year?' '+j.year:''))})}
   if((m=s.match(/letterboxd\.com\/film\/([a-z0-9-]+)/i))){var sl=m[1].replace(/-(\d{4})$/,' $1').replace(/-/g,' ');return search(sl)}
@@ -651,8 +651,8 @@ function setView(){var k=D().keys,h=I.back('Фильмы: базы и рейти
     '<details class="mt"><summary class="small" style="display:inline">Как получить ключ</summary><ol class="notes"><li>Зарегистрируйтесь на <b>themoviedb.org</b> (бесплатно) и подтвердите почту.</li><li>Откройте <b>Settings → API</b> (themoviedb.org/settings/api) → <b>Create</b> → <b>Developer</b>.</li><li>Тип — Personal, название — «Ideal», адрес сайта — адрес этого приложения, описание — «личный список фильмов».</li><li>Скопируйте <b>API Key</b> и вставьте выше.</li></ol></details></div>';
   h+='<div class="card"><h3>OMDb — IMDb, Rotten Tomatoes, Metacritic</h3><p class="small">Бесплатно до 1000 запросов в день.</p>'+field('omdb','Ключ OMDb','например, ab12cd34')+
     '<details class="mt"><summary class="small" style="display:inline">Как получить ключ</summary><ol class="notes"><li>Откройте <b>omdbapi.com/apikey.aspx</b>.</li><li>Выберите <b>FREE</b>, введите почту и имя, <b>Submit</b>.</li><li>Откройте письмо и нажмите ссылку активации — ключ в том же письме.</li></ol></details></div>';
-  h+='<div class="card"><h3>Кинопоиск — по желанию</h3><p class="small">Рейтинг Кинопоиска и ссылки kinopoisk.ru. Бесплатно до 200 запросов в день.</p>'+field('kp','Ключ kinopoisk.dev','например, ABCD123-…')+
-    '<details class="mt"><summary class="small" style="display:inline">Как получить ключ</summary><ol class="notes"><li>Откройте Telegram-бота <b>@kinopoiskdev_bot</b>.</li><li>Получите бесплатный токен и вставьте выше.</li></ol></details></div>';
+  h+='<div class="card"><h3>Кинопоиск — по желанию</h3><p class="small">Рейтинг Кинопоиска и ссылки kinopoisk.ru. Бесплатно до 200 запросов в день.</p>'+field('kp','Ключ poiskkino.dev (бывший kinopoisk.dev)','например, ABCD123-…')+
+    '<details class="mt"><summary class="small" style="display:inline">Как получить ключ</summary><ol class="notes"><li>Откройте Telegram-бота <b>@poiskkinodev_bot</b>.</li><li>Получите бесплатный токен и вставьте выше. Старый ключ kinopoisk.dev тоже подходит, если он ещё действует.</li></ol></details></div>';
   h+='<button class="btn block" data-act="keyTest">Проверить ключи</button>';
   if(D().items.length)h+='<button class="btn ghost block mt" data-act="mvRefreshAll">'+ic('refresh-cw')+'Обновить данные всех фильмов</button>';
   h+='<p class="small">Ключи хранятся только на этом устройстве и в вашей резервной копии.</p>';
