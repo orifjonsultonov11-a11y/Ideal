@@ -7,7 +7,7 @@ var IMG='https://image.tmdb.org/t/p/';
 UI.mv='seen';UI.ms='my';UI.mf={};UI.mq='';UI.my='all';
 
 function D(){return I.data.movies}
-function fix(d){d=d||{};d.items=d.items||[];d.keys=d.keys||{};d.with=d.with||[];d.where=d.where||['Дома','Кинотеатр'];d.colls=d.colls||{};d.recs=d.recs||null;d.news=d.news||null;d.chk=d.chk||{};d.del=d.del||{};d.kt=d.kt||0;d.use=d.use||{};
+function fix(d){d=d||{};d.items=d.items||[];d.keys=d.keys||{};d.with=d.with||[];d.where=d.where||['Дома','Кинотеатр'];d.colls=d.colls||{};d.taste=d.taste||null;d.hide=d.hide||{};delete d.recs;d.news=d.news||null;d.chk=d.chk||{};d.del=d.del||{};d.kt=d.kt||0;d.use=d.use||{};
   d.items.forEach(function(x){if(!x.u)x.u=x.added||1;x.views=x.views||[];x.sr=x.sr||{};x.r=x.r||{};x.genres=x.genres||[];x.cast=x.cast||[];x.dir=x.dir||[];x.countries=x.countries||[];x.lock=x.lock||{}});return d}
 function save(){stamp();I.save('movies')}
 /* время изменения u — для синхронизации: ставится при каждом сохранении, если запись поменялась */
@@ -229,31 +229,81 @@ function viewWant(){
   if(!all.length)h+='<div class="card empty">'+ic('bookmark')+'<div>Список «Хочу посмотреть» пуст.<br>Найдите фильм через «+» и выберите «Хочу».</div></div>';
   else{h+='<div class="chips" style="margin-bottom:12px"><button class="chip" data-act="mvFilter">'+ic('filter')+'Фильтры</button>'+filterChips()+'</div>';
     if(list.length||!soon.length)h+='<div class="card">'+(list.length?list.map(function(x){return rowH(x,{right:'<span class="icon" data-act="mvSeenNow" data-a="'+x.id+'" data-tip="Посмотрел">'+ic('check')+'</span>'})}).join(''):'<p class="small" style="margin:0">Ничего не найдено</p>')+'</div>'}
-  h+=recsCard()+newsCard();
+  h+=tasteCard()+newsCard();
   return h;
 }
 
-/* ---------- рекомендации (#41) и новинки любимых актёров (#42) ---------- */
-function recsCard(){var d=D();if(!hasKey())return '';
-  var liked=d.items.filter(function(x){return x.st!=='want'&&x.my>=8&&x.tmdb});
-  if(!liked.length)return '<div class="card"><h3>Вам может понравиться</h3><p class="small">Поставьте 8 и выше хотя бы одному фильму — подберу похожие.</p></div>';
-  if(!d.recs||Date.now()-d.recs.at>3*864e5||d.recs.n!==liked.length)loadRecs();
-  var L=(d.recs&&d.recs.list||[]).filter(function(r){return !byTmdb(r.kind,r.tmdb)}).slice(0,10);
-  return '<div class="card"><div class="between"><h3>Вам может понравиться</h3><button class="icon" data-act="recsReload">'+ic('refresh-cw')+'</button></div><p class="small">По фильмам, которым вы поставили 8 и выше.</p>'+
-    (L.length?L.map(function(r,i){return sugRow(r,'rec')}).join(''):'<p class="small">Подбираю…</p>')+'</div>';
+/* ---------- похожее на любимое: подбор по вашему вкусу ---------- */
+function rated(S){return (S||D().items).filter(function(x){return x.st!=='want'&&x.my})}
+function capF(s){return String(s||'').replace(/^./,function(c){return c.toUpperCase()})}
+/* профиль вкуса: по жанрам, режиссёрам, актёрам, странам, десятилетиям — сумма, число, средняя оценка */
+function tasteProfile(L){var m=L.length?L.reduce(function(s,x){return s+x.my},0)/L.length:7,P={m:m,n:L.length,g:{},d:{},a:{},c:{},dec:{}};
+  function add(T,k,name,x,pic){var o=T[k]=T[k]||{k:k,name:name,n:0,sum:0,films:[]};o.n++;o.sum+=x.my;o.films.push(x);if(pic)o.pic=pic}
+  L.forEach(function(x){x.genres.forEach(function(g){add(P.g,g,g,x)});x.dir.forEach(function(p){add(P.d,p.id,p.name,x)});
+    x.cast.slice(0,6).forEach(function(p){add(P.a,p.id,p.name,x,p.pic)});(x.countries||[]).forEach(function(c){add(P.c,c,cname(c),x)});
+    var dd=decade(yearOf(x));if(dd)add(P.dec,dd,dd+'-е',x)});
+  return P}
+/* насколько выше вашей средней (со сглаживанием: один фильм почти ничего не значит) */
+function lift(o,m){return o?(o.sum-o.n*m)/(o.n+2):0}
+function avgList(T,min){return Object.keys(T).map(function(k){var o=T[k];o.avg=o.sum/o.n;return o}).filter(function(o){return o.n>=min})}
+function favSrc(L){var f=L.filter(function(x){return x.my>=9});if(f.length<2)f=L.filter(function(x){return x.my>=8});return f}
+function tasteSig(L){return L.length+':'+L.reduce(function(s,x){return s+x.my*((x.tmdb||1)%97)},0)}
+function tasteCard(){var d=D();if(!hasKey())return '';
+  var L=rated().filter(function(x){return x.tmdb}),fav=favSrc(L);
+  if(!fav.length)return '<div class="card"><h3>Похожее на любимое</h3><p class="small">Поставьте 9 или 10 хотя бы двум фильмам — подберу похожие по жанрам, режиссёрам и актёрам, которые вам нравятся.</p></div>';
+  var t=d.taste,sig=tasteSig(L);
+  if(!t||Date.now()-t.at>3*864e5||t.sig!==sig&&(Date.now()-t.at>6e5||!t.list.length))loadTaste();
+  var hide=d.hide||{},k=UI.tk||'';
+  var all=(t&&t.list||[]).filter(function(r){return !byTmdb(r.kind,r.tmdb)&&!hide[r.kind+':'+r.tmdb]}),list=all.filter(function(r){return !k||r.kind===k});
+  var n=UI.more_taste?24:6;
+  return '<div class="card"><div class="between"><h3>Похожее на любимое</h3><button class="icon" data-act="tasteReload" data-tip="Подобрать заново">'+ic('refresh-cw')+'</button></div>'+
+    '<p class="small" style="margin-top:2px">По фильмам с вашей оценкой '+(fav[0].my>=9&&fav.every(function(x){return x.my>=9})?'9–10':'8–10')+': жанры, режиссёры и актёры, которые вам нравятся.</p>'+
+    (all.some(function(r){return r.kind==='tv'})&&all.some(function(r){return r.kind==='movie'})?'<div class="chips" style="margin:8px 0 4px">'+[['','Всё'],['movie','Фильмы'],['tv','Сериалы']].map(function(c){return '<button class="chip'+(k===c[0]?' on':'')+'" data-act="tasteKind" data-a="'+c[0]+'">'+c[1]+'</button>'}).join('')+'</div>':'')+
+    (list.length?list.slice(0,n).map(tasteRow).join('')+(list.length>6?'<button class="link" data-act="mvMore" data-a="more_taste">'+(UI.more_taste?'Свернуть':'Ещё '+(Math.min(list.length,24)-6))+'</button>':''):
+      '<p class="small">'+(tasteBusy||!t?'Подбираю…':'Пока нечего предложить — оцените ещё несколько фильмов.')+'</p>')+'</div>';
 }
+function tasteRow(r){return '<div class="mrow sug">'+posterH(r)+'<span class="mt0"><b>'+esc(r.title)+'</b><span>'+[r.year,r.kind==='tv'?'сериал':'',(r.genres||[]).slice(0,2).join(', ').toLowerCase()].filter(Boolean).map(esc).join(' · ')+'</span>'+
+  (r.vote?'<span class="rates">'+badges({tmdb:Math.round(r.vote*10)/10}).join('')+'</span>':'')+'</span>'+
+  '<span class="sugb"><button class="btn sm ghost" data-act="sugWant" data-a="taste:'+r.kind+':'+r.tmdb+'">'+ic('plus')+'Хочу</button><button class="icon" data-act="tasteHide" data-a="'+r.kind+':'+r.tmdb+'" data-tip="Не интересно">'+ic('x')+'</button></span>'+
+  (r.why&&r.why.length?'<span class="why">'+r.why.map(esc).join('<br>')+'</span>':'')+'</div>'}
+var tasteBusy=false,newsBusy=false;
 function sugRow(r,src){return '<div class="mrow">'+posterH(r)+'<span class="mt0"><b>'+esc(r.title)+'</b><span>'+[r.year,r.kind==='tv'?'сериал':'',r.why].filter(Boolean).map(esc).join(' · ')+'</span>'+(r.vote?'<span class="rates">'+badges({tmdb:Math.round(r.vote*10)/10}).join('')+'</span>':'')+'</span>'+
   '<button class="btn sm ghost" data-act="sugWant" data-a="'+src+':'+r.kind+':'+r.tmdb+'" style="flex:none">'+ic('plus')+'Хочу</button></div>'}
-var recBusy=false,newsBusy=false;
-function loadRecs(){if(recBusy)return;recBusy=true;var d=D();
-  var liked=d.items.filter(function(x){return x.st!=='want'&&x.my>=8&&x.tmdb}).sort(function(a,b){return b.my-a.my||lastView(b).localeCompare(lastView(a))});
-  var src=liked.slice(0,6),score={};
-  Promise.all(src.map(function(x){return tmdb('/'+x.kind+'/'+x.tmdb+'/recommendations').then(function(j){(j.results||[]).slice(0,12).forEach(function(r,i){r.media_type=r.media_type||x.kind;var s=fromSearch(r),k=s.kind+s.tmdb;
-    if(!score[k])score[k]={r:s,v:0,why:x.title};score[k].v+=(x.my-6)*(12-i)})}).catch(function(){})})).then(function(){
-    var list=Object.keys(score).map(function(k){var o=score[k];o.r.why='как «'+o.why+'»';o.r.sc=o.v;return o.r}).sort(function(a,b){return b.sc-a.sc}).slice(0,40);
-    d.recs={at:Date.now(),n:liked.length,list:list};save()}).then(function(){recBusy=false;I.render()});
+function loadTaste(){if(tasteBusy)return;tasteBusy=true;var d=D(),L=rated().filter(function(x){return x.tmdb}),P=tasteProfile(L),src=favSrc(L),C={};
+  src.sort(function(a,b){return b.my-a.my||lastView(b).localeCompare(lastView(a))});src=src.slice(0,8);
+  function cand(r,kind,pts,like,by){r.media_type=r.media_type||kind;var s=fromSearch(r);if(!s.tmdb||byTmdb(s.kind,s.tmdb)||s.date&&s.date>I.today())return;
+    var k=s.kind+':'+s.tmdb,o=C[k]=C[k]||{r:s,src:0,like:[],by:[]};o.src+=pts;if(like&&o.like.indexOf(like)<0)o.like.push(like);if(by&&o.by.indexOf(by)<0)o.by.push(by)}
+  var dirs=avgList(P.d,2).filter(function(o){return o.avg>=8}).sort(function(a,b){return b.avg-a.avg}).slice(0,4),jobs=[];
+  src.forEach(function(x){['recommendations','similar'].forEach(function(t,ti){jobs.push(tmdb('/'+x.kind+'/'+x.tmdb+'/'+t).then(function(j){
+    (j.results||[]).slice(0,ti?10:14).forEach(function(r,i){cand(r,x.kind,(x.my-P.m+1)*(ti?0.6:1)*(1-i/20),x.title)})}).catch(function(){}))})});
+  dirs.forEach(function(p){jobs.push(tmdb('/person/'+p.k+'/combined_credits').then(function(j){(j.crew||[]).forEach(function(c){
+    if((c.job==='Director'||c.job==='Creator')&&(c.vote_count||0)>=200)cand(c,c.media_type,1.5,null,p.name)})}).catch(function(){}))});
+  Promise.all(jobs).then(function(){
+    var top=Object.keys(C).map(function(k){return C[k]}).sort(function(a,b){return b.src-a.src}).slice(0,30);
+    return Promise.all(top.map(function(o){var r=o.r,tv=r.kind==='tv';return tmdb('/'+r.kind+'/'+r.tmdb,{append_to_response:tv?'aggregate_credits':'credits'}).then(function(j){
+      var cr=tv?j.aggregate_credits:j.credits;o.genres=(j.genres||[]).map(function(g){return capF(g.name)});o.votes=j.vote_count!=null?j.vote_count:null;o.vote=j.vote_average||r.vote;
+      o.dir=tv?(j.created_by||[]).map(function(c){return{id:c.id,name:c.name}}):((cr&&cr.crew)||[]).filter(function(c){return c.job==='Director'}).map(function(c){return{id:c.id,name:c.name}});
+      o.cast=((cr&&cr.cast)||[]).slice(0,8).map(function(c){return{id:c.id,name:c.name}})}).catch(function(){})})).then(function(){return top})})
+  .then(function(top){d.taste={at:Date.now(),sig:tasteSig(L),list:top.map(function(o){return scoreCand(o,P)}).filter(Boolean).sort(function(a,b){return b.sc-a.sc}).slice(0,24)};save()})
+  .then(function(){tasteBusy=false;I.render()},function(){tasteBusy=false;I.render()});
 }
-A.recsReload=function(){D().recs=null;loadRecs();return 'none'};
+/* оценка кандидата: сколько любимых фильмов на него указывают + совпадение по жанрам, режиссёру, актёрам + оценка зрителей */
+function scoreCand(o,P){var r=o.r,m=P.m,g=o.genres||r.genres||[],why=[];
+  if(o.votes!=null&&o.votes<50||o.vote&&o.vote<6&&(o.votes==null||o.votes>300))return null;
+  var G=0,gb=null;g.forEach(function(x){var l=lift(P.g[x],m);G+=l;if(l>0.3&&(!gb||l>gb.l))gb={n:x,l:l}});G=g.length?G/Math.sqrt(g.length):0;
+  var Dl=0,db=null;(o.dir||[]).forEach(function(p){var e=P.d[p.id],l=lift(e,m);Dl+=l*1.5;if(e&&l>0&&(!db||l>db.l))db={e:e,l:l}});
+  var Al=0,ab=null;(o.cast||[]).forEach(function(p){var e=P.a[p.id],l=lift(e,m);Al+=l*0.5;if(e&&e.n>=2&&l>0.3&&(!ab||l>ab.l))ab={e:e,l:l}});
+  var Q=o.vote?(o.vote-7)*0.4:0,sc=Math.log(1+o.src)*1.6+G+Dl+Al+Q;
+  if(o.like.length)why.push('как '+o.like.slice(0,2).map(function(t){return '«'+t+'»'}).join(' и '));
+  if(db)why.push((r.kind==='tv'?'автор ':'режиссёр ')+db.e.name+' · ваша средняя '+n1(Math.round(db.e.sum/db.e.n*10)/10));
+  else if(o.by.length)why.push('режиссёр '+o.by[0]);
+  if(ab&&why.length<2)why.push(ab.e.name+' · ваша средняя '+n1(Math.round(ab.e.sum/ab.e.n*10)/10));
+  if(gb&&why.length<2)why.push('ваш жанр: '+gb.n.toLowerCase());
+  return{kind:r.kind,tmdb:r.tmdb,title:r.title,orig:r.orig,date:r.date,year:r.year,poster:r.poster,overview:r.overview,vote:o.vote,genres:g,why:why.slice(0,2),sc:Math.round(sc*100)/100}}
+A.tasteReload=function(){D().taste=null;loadTaste();return 'none'};
+A.tasteKind=function(a){UI.tk=a};
+A.tasteHide=function(a){var d=D();d.hide=d.hide||{};d.hide[a]=Date.now();save();I.toast('Больше не покажу')};
+/* ---------- новинки любимых актёров (#42) ---------- */
 function favPeople(){var cnt={};
   D().items.filter(function(x){return x.st!=='want'}).forEach(function(x){x.cast.slice(0,8).forEach(function(c){var k='a'+c.id;cnt[k]=cnt[k]||{id:c.id,name:c.name,pic:c.pic,n:0,t:'a'};cnt[k].n++});
     x.dir.forEach(function(c){var k='d'+c.id;cnt[k]=cnt[k]||{id:c.id,name:c.name,n:0,t:'d'};cnt[k].n++})});
@@ -273,7 +323,7 @@ function loadNews(people,ids){if(newsBusy)return;newsBusy=true;var d=D(),from=I.
       var k=s.kind+s.tmdb;if(!out[k]){s.why=(p.t==='d'?'режиссёр ':'')+p.name+(s.date>I.today()?' · выйдет '+I.dmy(s.date):'');out[k]=s}})}).catch(function(){})})).then(function(){
     d.news={at:Date.now(),ids:ids,list:Object.keys(out).map(function(k){return out[k]}).sort(function(a,b){return a.date<b.date?1:-1}).slice(0,30)};save()}).then(function(){newsBusy=false;I.render()});
 }
-A.sugWant=function(a){var p=a.split(':'),list=p[0]==='rec'?D().recs.list:D().news.list,r=list.filter(function(x){return x.kind===p[1]&&String(x.tmdb)===p[2]})[0];if(!r)return 'none';
+A.sugWant=function(a){var p=a.split(':'),list=p[0]==='taste'?D().taste.list:D().news.list,r=list.filter(function(x){return x.kind===p[1]&&String(x.tmdb)===p[2]})[0];if(!r)return 'none';
   var x=addItem(r,'want');if(r.date>I.today())x.wasFuture=true;I.toast('Добавил в «Хочу»')};
 
 /* ---------- статистика ---------- */
@@ -293,6 +343,8 @@ function viewStats(){
   /* по месяцам */
   if(UI.my!=='all'){var mm=[0,0,0,0,0,0,0,0,0,0,0,0],ap=0;V.forEach(function(o){if(o.v.approx){ap++;return}mm[+String(o.v.date).slice(5,7)-1]++});var mx=Math.max.apply(null,mm)||1;
     h+='<div class="card"><div class="label">Просмотров по месяцам</div><div class="mbars">'+mm.map(function(n,i){return '<div><em>'+(n||'')+'</em><i style="height:'+Math.round(n/mx*70)+'%"></i>'+I.MONS[i].slice(0,1).toUpperCase()+'</div>'}).join('')+'</div>'+(ap?'<p class="small">Ещё '+ap+' без точной даты.</p>':'')+'</div>'}
+  /* вкусы в цифрах */
+  h+=tasteStats(S)+vsImdb(S);
   /* люди */
   h+=peopleCard('Актёры, которых вы смотрели чаще всего',S,function(x){return x.cast.slice(0,10)},'a');
   h+=peopleCard('Режиссёры',S.filter(function(x){return x.kind==='movie'}),function(x){return x.dir},'d');
@@ -303,12 +355,38 @@ function viewStats(){
   /* с кем и где */
   h+=barsCard('С кем вы смотрите',count(V,function(o){return o.v.with&&o.v.with.length?o.v.with:['Один']}),'with');
   h+=barsCard('Где',count(V,function(o){return o.v.where?[o.v.where]:[]}),'where');
-  /* я против IMDb */
-  h+=vsImdb(S);
   /* серии фильмов */
   h+=collCard(S);
   return h;
 }
+/* ---------- вкусы в цифрах ---------- */
+function hc(r){return r>=9?'h9':r>=7?'h7':r>=5?'h5':'h1'}
+function pearson(a,b){var n=a.length,ma=a.reduce(function(s,v){return s+v},0)/n,mb=b.reduce(function(s,v){return s+v},0)/n,c=0,va=0,vb=0;
+  for(var i=0;i<n;i++){c+=(a[i]-ma)*(b[i]-mb);va+=(a[i]-ma)*(a[i]-ma);vb+=(b[i]-mb)*(b[i]-mb)}return va&&vb?c/Math.sqrt(va*vb):0}
+function tasteStats(S){var L=rated(S);if(L.length<3)return '';
+  var P=tasteProfile(L),m=P.m,srt=L.map(function(x){return x.my}).sort(function(a,b){return a-b}),med=srt.length%2?srt[(srt.length-1)/2]:(srt[srt.length/2-1]+srt[srt.length/2])/2;
+  var hist=[0,0,0,0,0,0,0,0,0,0];L.forEach(function(x){hist[x.my-1]++});var mx=Math.max.apply(null,hist)||1,top=L.filter(function(x){return x.my>=9}).length;
+  var I2=L.filter(function(x){return x.r.imdb}),r=I2.length>=5?pearson(I2.map(function(x){return x.my}),I2.map(function(x){return x.r.imdb})):null;
+  var style=m>=8.3?'Щедрый зритель — фильмы вам чаще нравятся':m<=6.3?'Строгий критик — высокие оценки вы ставите редко':'Ровные оценки — без крайностей';
+  var h='<div class="card"><div class="label">Ваши оценки</div><h3 style="margin-top:4px">'+style+'</h3>'+
+    '<div class="kpis mt2"><div class="kpi"><span>Средняя</span><b class="num">'+n1(Math.round(m*10)/10)+'</b></div><div class="kpi"><span>Медиана</span><b class="num">'+n1(med)+'</b></div><div class="kpi"><span>Оценки 9–10</span><b class="num">'+Math.round(top/L.length*100)+'%</b></div></div>'+
+    '<div class="mbars rh">'+hist.map(function(n,i){return '<div><em>'+(n||'')+'</em><i class="'+hc(i+1)+'" style="height:'+Math.round(n/mx*70)+'%"></i>'+(i+1)+'</div>'}).join('')+'</div>'+
+    (r!=null?'<p class="small" style="margin-bottom:0">'+(r>=0.6?'Ваши оценки сильно совпадают с IMDb':r>=0.3?'С IMDb вы совпадаете лишь частично':'С IMDb вы почти не совпадаете — у вас свой вкус')+' (корреляция '+n1(Math.round(r*100)/100)+' по '+I2.length+' '+I.plural(I2.length,'фильму','фильмам','фильмам')+').</p>':'')+'</div>';
+  /* жанры по средней оценке */
+  var mn=L.length>=10?2:1,G=avgList(P.g,mn).sort(function(a,b){return b.avg-a.avg||b.n-a.n});
+  if(G.length>=2){var best=G.slice(0,UI.more_tg?G.length:6),worst=G.length>8&&!UI.more_tg?G.slice(-3).reverse():[];
+    var row=function(o){return '<button class="hbar avg" style="width:100%;border:0;background:none;padding:4px 0;text-align:left" data-act="mfGo" data-a="genre:'+esc(o.k)+'"><span>'+esc(o.name)+' <small>'+o.n+'</small></span><i class="'+hc(Math.round(o.avg))+'" style="width:'+Math.max(4,Math.round((o.avg-1)/9*100))+'%"></i><b>'+n1(Math.round(o.avg*10)/10)+'</b></button>'};
+    h+='<div class="card"><div class="label" style="margin-bottom:8px">Жанры по вашей средней оценке</div>'+best.map(row).join('')+
+      (worst.length?'<div class="small" style="margin:10px 0 4px"><b>Нравятся меньше всего</b></div>'+worst.map(row).join(''):'')+
+      (G.length>6?'<button class="link" data-act="mvMore" data-a="more_tg">'+(UI.more_tg?'Свернуть':'Все жанры')+'</button>':'')+'<p class="small" style="margin-bottom:0">Маленькое число — сколько фильмов с оценкой.</p></div>'}
+  /* люди с лучшими оценками */
+  var ppl=function(T,t,title){var A2=avgList(T,2).sort(function(a,b){return b.avg-a.avg||b.n-a.n}).slice(0,5);if(!A2.length)return '';
+    return '<div class="card toplist"><div class="label" style="margin-bottom:6px">'+title+'</div>'+A2.map(function(p,i){return '<button class="trow" data-act="mvPerson" data-a="'+p.k+'"><span class="n">'+(i+1)+'</span>'+phH(t==='a'?p.pic:null,'ph')+'<span style="min-width:0"><b>'+esc(p.name)+'</b><small>'+esc(p.films.map(function(x){return x.title}).slice(0,3).join(', '))+'</small></span><span class="myr sm '+rc(Math.round(p.avg))+'">'+n1(Math.round(p.avg*10)/10)+'</span></button>'}).join('')+'</div>'};
+  h+=ppl(P.d,'d','Режиссёры с вашими лучшими оценками')+ppl(P.a,'a','Актёры с вашими лучшими оценками');
+  /* десятилетия */
+  var Dc=avgList(P.dec,mn).sort(function(a,b){return a.k-b.k});
+  if(Dc.length>=3)h+='<div class="card"><div class="label">Десятилетия по оценке</div><div class="mbars rh">'+Dc.map(function(o){return '<div><em>'+n1(Math.round(o.avg*10)/10)+'</em><i class="'+hc(Math.round(o.avg))+'" style="height:'+Math.max(4,Math.round((o.avg-1)/9*80))+'%"></i>'+String(o.k).slice(2)+'-е</div>'}).join('')+'</div></div>';
+  return h}
 function epsTo(x){var p=x.prog||{s:1,e:0},n=0;(x.seasons||[]).forEach(function(s){if(s.n<p.s)n+=s.eps||0});return n+(p.e||0)}
 function count(arr,f){var c={};arr.forEach(function(o){(f(o)||[]).forEach(function(k){c[k]=(c[k]||0)+1})});return Object.keys(c).map(function(k){return{k:k,n:c[k]}}).sort(function(a,b){return b.n-a.n})}
 function barsCard(title,rows,fk,lab){if(!rows.length)return '';var mx=rows.reduce(function(m,r){return Math.max(m,r.n)},1),more=rows.length>8,key='more_'+fk;
@@ -667,9 +745,9 @@ A.keyTest=function(){var k=D().keys,out=[];
 A.mvRefreshAll=function(){var L=D().items.slice(),i=0;I.toast('Обновляю '+L.length+' …');(function next(){if(i>=L.length){I.toast('Готово');return}var x=L[i++];x.at=0;x.rAt=0;details(x,true).then(function(){setTimeout(next,200)})})();return 'none'};
 
 /* ---------- синхронизация: что отправлять, как объединять ---------- */
-function syncOut(){var d=D();stamp();return{items:d.items,del:d.del,keys:d.keys,kt:d.kt||0,with:d.with,where:d.where,use:d.use}}
+function syncOut(){var d=D();stamp();return{items:d.items,del:d.del,keys:d.keys,kt:d.kt||0,with:d.with,where:d.where,use:d.use,hide:d.hide}}
 function syncMerge(L,R){
-  L=I.clone(L);R=I.clone(R);var M={items:[],del:{},keys:L.keys||{},kt:L.kt||0,with:[],where:[],use:{}},cut=Date.now()-400*864e5;
+  L=I.clone(L);R=I.clone(R);var M={items:[],del:{},keys:L.keys||{},kt:L.kt||0,with:[],where:[],use:{},hide:{}},cut=Date.now()-400*864e5;
   [L.del||{},R.del||{}].forEach(function(d){Object.keys(d).forEach(function(k){if(d[k]>cut)M.del[k]=Math.max(M.del[k]||0,d[k])})});
   var by={};(L.items||[]).concat(R.items||[]).forEach(function(x){var o=by[x.id];if(!o||(x.u||0)>(o.u||0)||(x.u||0)===(o.u||0)&&JSON.stringify(x)>JSON.stringify(o))by[x.id]=x});
   var ids=Object.keys(by).sort(),seen={};
@@ -685,9 +763,10 @@ function syncMerge(L,R){
   if((R.kt||0)>(L.kt||0)){M.keys=R.keys||{};M.kt=R.kt}
   ['with','where'].forEach(function(f){var s2={};(L[f]||[]).concat(R[f]||[]).forEach(function(n){if(!s2[n]){s2[n]=1;M[f].push(n)}})});
   [L.use||{},R.use||{}].forEach(function(u){Object.keys(u).forEach(function(dev){var a=M.use[dev]=M.use[dev]||{};Object.keys(u[dev]||{}).forEach(function(sv){var e=u[dev][sv],o=a[sv];if(!o||e.d>o.d||e.d===o.d&&e.n>o.n)a[sv]=e})})});
+  [L.hide||{},R.hide||{}].forEach(function(h){Object.keys(h).forEach(function(k){if(h[k]>cut)M.hide[k]=Math.max(M.hide[k]||0,h[k])})});
   return M;
 }
-function syncApply(M){var d=D();['items','del','keys','kt','with','where','use'].forEach(function(k){d[k]=M[k]});fix(d);hsBuild();I.save('movies',true);I.render();if(UI.ov)I.renderOv(false)}
+function syncApply(M){var d=D();['items','del','keys','kt','with','where','use','hide'].forEach(function(k){if(M[k])d[k]=M[k]});fix(d);hsBuild();I.save('movies',true);I.render();if(UI.ov)I.renderOv(false)}
 I.mvSync={out:syncOut,merge:syncMerge,apply:syncApply};
 
 I.register({id:'movies',tab:true,order:2,title:'Фильмы',icon:'clapperboard',fix:fix,render:render,
