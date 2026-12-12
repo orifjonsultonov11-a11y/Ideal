@@ -516,19 +516,23 @@ A.setGo=function(a){I.close();UI.tab='set';UI.sv=a};
 
 /* вставка списка (#18): каждая строка — название, можно с годом и оценкой «8/10» */
 function parseLine(s){
-  s=s.replace(/^[\s\-–—•*·>]*\d{1,3}[.)]\s*/,'').replace(/^[\s\-–—•*·>]+/,'').replace(/^(\p{Extended_Pictographic}|️|‍|\s)+/u,'').trim();
+  /* пометки в строке: [хочу] / «нужно посмотреть» — в «Хочу», [кинотеатр] — где смотрели; колонки через Tab: название, оценка */
+  var st=null,where='',m0;
+  if(/\t/.test(s)){var cols=s.split('\t').map(function(c){return c.trim()});s=cols[0]+cols.slice(1).map(function(c){return /^\d{1,2}$/.test(c)?' — '+c:/^(хочу|нужно посмотреть|посмотреть)$/i.test(c)?' [хочу]':''}).join('')}
+  while((m0=s.match(/\s*[\[(](хочу|нужно посмотреть|кинотеатр|кино)[\])]\s*|\s+(нужно посмотреть|хочу посмотреть)\s*$/i))){var w=(m0[1]||m0[2]).toLowerCase();if(/кино/.test(w))where='Кинотеатр';else st='want';s=s.slice(0,m0.index)+' '+s.slice(m0.index+m0[0].length)}
+  s=s.trim().replace(/^[\s\-–—•*·>]*\d{1,3}[.)]\s*/,'').replace(/^[\s\-–—•*·>]+/,'').replace(/^(\p{Extended_Pictographic}|️|‍|\s)+/u,'').trim();
   var r=null,m;
   if((m=s.match(/[\s,–—\-:|]*(\d{1,2}(?:[.,]\d)?)\s*\/\s*10\s*$/))){r=Math.round(parseFloat(m[1].replace(',','.')));s=s.slice(0,m.index)}
   else if((m=s.match(/\s[–—\-:|]\s*(\d{1,2})\s*$/))&&+m[1]>=1&&+m[1]<=10){r=+m[1];s=s.slice(0,m.index)}
   s=s.replace(/(\p{Extended_Pictographic}|️|‍)+/gu,'').replace(/[\s,–—\-:|]+$/,'').trim();
-  var tv=/\b(сериал|series|сезон|season)\b/i.test(s);s=s.replace(/\(?\b(сериал|series)\b\)?/ig,'').trim();
-  return s?{q:s,my:r&&r>=1&&r<=10?r:null,tv:tv}:null;
+  var tv=/(^|[^\p{L}])(сериал|series|сезон|season)(?=$|[^\p{L}])/iu.test(s);s=s.replace(/\(\s*(сериал|series)\s*\)|(^|\s)(сериал|series)(?=\s|$)/giu,' ').replace(/\s+/g,' ').trim();
+  return s?{q:s,my:r&&r>=1&&r<=10?r:null,tv:tv,st:st,where:where}:null;
 }
 A.mvBulk=function(){I.open({m:'movies',k:'bulk',full:true});return 'none'};
 A.bulkFind=function(){var o=UI.ov,t=I.draft('bulk',o.text||'');o.text=t;
   var lines=t.split(/\n/).map(parseLine).filter(Boolean).slice(0,200);if(!lines.length)return 'none';
   if(!hasKey()){I.toast('Нужен ключ TMDB');return 'none'}
-  o.rows=lines.map(function(l){return{q:l.q,my:l.my,tv:l.tv,res:null,i:0,skip:false,loading:true}});o.st=o.st||'seen';o.when=o.when||'year';
+  o.rows=lines.map(function(l){return{q:l.q,my:l.my,tv:l.tv,st:l.st,where:l.where,res:null,i:0,skip:false,loading:true}});o.st=o.st||'seen';o.when=o.when||'year';
   var i=0;(function next(){if(UI.ov!==o||i>=o.rows.length)return;var row=o.rows[i++];
     search(row.q).then(function(res){if(row.tv)res.sort(function(a,b){return (b.kind==='tv')-(a.kind==='tv')});row.res=res;row.skip=!res.length},function(){row.res=[];row.skip=true}).then(function(){row.loading=false;if(UI.ov===o)I.renderOv(false);setTimeout(next,60)})})();
   return 'ov'};
@@ -537,13 +541,13 @@ A.bulkSkip=function(i){var r=UI.ov.rows[+i];r.skip=!r.skip;return 'ov'};
 A.bulkSt=function(a){UI.ov.st=a;return 'ov'};
 A.bulkWhen=function(a){UI.ov.when=a;return 'ov'};
 A.bulkSave=function(){var o=UI.ov,n=0,y=I.today().slice(0,4),date=o.when==='today'?I.today():o.when==='date'?I.draft('bdate',I.today()):y+'-01-01';
-  o.rows.forEach(function(r){if(r.skip||!r.res||!r.res.length)return;var res=r.res[r.i];if(o.st==='want'){var x=addItem(res,'want');if(res.date>I.today())x.wasFuture=true}
-    else addItem(res,'seen',{date:date,approx:o.when==='year',with:[],where:''},r.my?{my:r.my}:null);n++});
+  o.rows.forEach(function(r){if(r.skip||!r.res||!r.res.length)return;var res=r.res[r.i];if((r.st||o.st)==='want'){var x=addItem(res,'want');if(res.date>I.today())x.wasFuture=true}
+    else{addItem(res,'seen',{date:date,approx:o.when==='year',with:[],where:r.where||''},r.my?{my:r.my}:null);if(r.where)remember({where:r.where})}n++});
   I.close();UI.mv=o.st==='want'?'want':'seen';I.toast('Добавлено: '+n);I.render();return 'none'};
 function bulkSheet(o){
   var h='<div class="shead"><h2>Вставить список</h2><button class="icon" data-act="ovClose">'+ic('x')+'</button></div>';
   if(!o.rows){
-    h+='<p class="small" style="margin-top:0">Вставьте список из Telegram или заметок — по одному фильму в строке. Можно с годом и оценкой: «Начало 2010 — 9/10».</p>';
+    h+='<p class="small" style="margin-top:0">Вставьте список из Telegram или заметок — по одному фильму в строке. Можно с годом и оценкой: «Начало 2010 — 9/10». Пометки в строке: <b>[хочу]</b> — в «Хочу посмотреть», <b>[кинотеатр]</b> — смотрели в кино.</p>';
     h+='<textarea class="in mt" style="min-height:240px" data-k="bulk" placeholder="Интерстеллар 9/10&#10;Дюна 2 — 8&#10;Во все тяжкие (сериал)">'+esc(I.draft('bulk',o.text||''))+'</textarea>';
     h+='<button class="btn block mt2" data-act="bulkFind">'+ic('search')+'Найти фильмы</button>';
     return h;
@@ -555,7 +559,7 @@ function bulkSheet(o){
   h+='<p class="small">Нажмите на фильм, если нашёлся не тот, — покажу следующий вариант. '+(ld?'Ищу… осталось '+ld:'')+'</p>';
   h+='<div class="bulk">'+o.rows.map(function(r,i){var res=r.res&&r.res[r.i];
     return '<div class="mrow'+(r.skip?' dim':'')+'">'+(res?'<button style="border:0;background:none;padding:0" data-act="bulkAlt" data-a="'+i+'">'+posterH(res)+'</button>':'<span class="poster">'+ic(r.loading?'hourglass':'x')+'</span>')+
-      '<span class="mt0" data-act="bulkAlt" data-a="'+i+'"><span class="q">«'+esc(r.q)+'»'+(r.my?' · '+r.my+'/10':'')+'</span><b>'+(res?esc(res.title):r.loading?'ищу…':'не найдено')+'</b>'+(res?'<span>'+[res.year,kindName(res)].filter(Boolean).join(' · ')+(r.res.length>1?' · вариант '+(r.i+1)+' из '+Math.min(r.res.length,6):'')+'</span>':'')+'</span>'+
+      '<span class="mt0" data-act="bulkAlt" data-a="'+i+'"><span class="q">«'+esc(r.q)+'»'+(r.my?' · '+r.my+'/10':'')+(r.st==='want'?' · хочу':'')+(r.where?' · '+esc(r.where.toLowerCase()):'')+'</span><b>'+(res?esc(res.title):r.loading?'ищу…':'не найдено')+'</b>'+(res?'<span>'+[res.year,kindName(res)].filter(Boolean).join(' · ')+(r.res.length>1?' · вариант '+(r.i+1)+' из '+Math.min(r.res.length,6):'')+'</span>':'')+'</span>'+
       '<button class="icon" data-act="bulkSkip" data-a="'+i+'">'+ic(r.skip?'plus':'x')+'</button></div>'}).join('')+'</div>';
   h+='<button class="btn block mt2" data-act="bulkSave"'+(ok&&!ld?'':' disabled')+'>Добавить '+ok+'</button>';
   return h;
